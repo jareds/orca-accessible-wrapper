@@ -7,7 +7,7 @@ in %APPDATA%\\OrcaSlicer\\system\\. This module reads one into the same
 shape the JSON files had, so profiles.py's merge logic, preset lists
 and key scopes work unchanged.
 
-Written for AccessSlice from the format as OrcaSlicer's
+Written for Orca-Accessible-Wrapper from the format as OrcaSlicer's
 src/libslic3r/PresetCacheFormat.cpp defines it (cache version 2), and
 checked byte for byte against the BBL, Custom and OrcaFilamentLibrary
 files OrcaSlicer 2.5.4 installs (2026-12-22). Everything is
@@ -225,7 +225,7 @@ def parse(data, expected_vendor=None):
     if version != SUPPORTED_VERSION:
         raise OpcError(
             f"This OrcaSlicer preset file is format version {version}; "
-            f"AccessSlice reads version {SUPPORTED_VERSION}. A newer "
+            f"Orca-Accessible-Wrapper reads version {SUPPORTED_VERSION}. A newer "
             "OrcaSlicer changed how it stores its presets.")
     body = data[HEADER_SIZE:]
     if body_size != len(body):
@@ -237,7 +237,7 @@ def parse(data, expected_vendor=None):
     r = _Reader(body)
     if r.u32() != SUPPORTED_VERSION:
         raise OpcError("The preset file's format version is not one "
-                       "AccessSlice reads.")
+                       "Orca-Accessible-Wrapper reads.")
     vendor = r.string()
     vendor_version = r.string()
     if expected_vendor and vendor != expected_vendor:
@@ -275,7 +275,7 @@ def parse(data, expected_vendor=None):
         presets[scope] = table
     r.u64()                               # parse_errors
     if r.pos != len(body):
-        raise OpcError("The preset file has data AccessSlice does not "
+        raise OpcError("The preset file has data Orca-Accessible-Wrapper does not "
                        "understand after its presets.")
     return {"vendor": vendor, "version": vendor_version,
             "models": models, "presets": presets}

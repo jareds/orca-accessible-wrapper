@@ -1,7 +1,7 @@
 """preflight.py - warnings spoken BEFORE a slice is wasted.
 
 Requested by Edis 2026-09-01: a "Warnings before slicing" list on the
-Slice-and-send page, computed by AccessSlice itself from the project's
+Slice-and-send page, computed by Orca-Accessible-Wrapper itself from the project's
 settings and the objects' real meshes - so a blind user hears about a
 doomed job before the engine spends minutes on it, alongside the
 engine's own warnings the slice report already quotes.

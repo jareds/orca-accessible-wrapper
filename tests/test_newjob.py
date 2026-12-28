@@ -155,7 +155,7 @@ class CreateProjectTests(unittest.TestCase):
                          [(donor_id, "second-model.stl")])
 
     def test_unrecognisable_donor_objects_stop_the_build(self):
-        # Nothing carries the marker: AccessSlice cannot tell old from
+        # Nothing carries the marker: Orca-Accessible-Wrapper cannot tell old from
         # new, so it refuses instead of opening a mixed project.
         merged = support.copy_test_project(self.sandbox,
                                            name="unmarked-fixture.3mf")

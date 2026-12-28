@@ -2,7 +2,7 @@
 
 The one screen the old flow could not skip was Bambu Studio's import
 dialog. This module removes it: a new print job starts from a model
-file (STL and friends) picked inside AccessSlice, no slicer GUI.
+file (STL and friends) picked inside Orca-Accessible-Wrapper, no slicer GUI.
 
 How it works - the donor-merge design (probed 2026-08-31, log entry):
 
@@ -19,7 +19,7 @@ How it works - the donor-merge design (probed 2026-08-31, log entry):
   H2C end to end). Without --allow-newer-file the CLI dies on its own
   version check before writing result.json.
 - A donor stripped to ZERO objects is refused by the engine's parser,
-  so the donor keeps its objects through the merge and AccessSlice
+  so the donor keeps its objects through the merge and Orca-Accessible-Wrapper
   removes them afterwards, leaving only the new model.
 - The donor's objects are recognised by NAME, never by object id.
   The engine renumbers objects when it writes the merged file, and
@@ -66,7 +66,7 @@ MERGE_ATTEMPTS = 4
 
 # The name every donor object carries through the merge (see the
 # module notes): unusual enough that no real model is called this.
-DONOR_MARKER = "accessslice-donor-object-"
+DONOR_MARKER = "orca-accessible-wrapper-donor-object-"
 
 
 def find_donor(candidates, printer_name):
@@ -150,7 +150,7 @@ def mark_objects(project_path):
     """Rename every object in a project to DONOR_MARKER + its id.
 
     Works on the object-level name in Metadata/model_settings.config
-    (the name Studio and AccessSlice show); an object without one gets
+    (the name Studio and Orca-Accessible-Wrapper show); an object without one gets
     one. Returns how many objects were marked.
     """
     entries = engine.load_entries(project_path)
@@ -192,7 +192,7 @@ def create_project(exe, donor_path, model_paths, target_path):
     target_path = Path(target_path)
     models = [Path(m) for m in model_paths]
 
-    staging = Path(tempfile.mkdtemp(prefix="accessslice-newjob-"))
+    staging = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-newjob-"))
     try:
         # A private, marked copy of the donor: the user's project is
         # never touched, and its objects are recognisable after the
@@ -204,17 +204,17 @@ def create_project(exe, donor_path, model_paths, target_path):
         donor_count = mark_objects(marked_donor)
         # Marking must find every object, or the old project's objects
         # come back unrecognised as part of the new one (an Orca 2.5
-        # object block AccessSlice did not read, 2026-12-22).
+        # object block Orca-Accessible-Wrapper did not read, 2026-12-22).
         in_donor = len(ProjectSession(donor_path).objects())
         if donor_count != in_donor:
             raise ProjectError(
-                f"AccessSlice could read only {donor_count} of the "
+                f"Orca-Accessible-Wrapper could read only {donor_count} of the "
                 f"{in_donor} objects in {donor_path.name}, so it cannot "
                 "build on that project safely. Use the guided way "
                 "further down the Start page, and please report it.")
 
         # The engine's command line refuses every STEP file (see
-        # step_mesh), so STEP models go in as AccessSlice's own mesh.
+        # step_mesh), so STEP models go in as Orca-Accessible-Wrapper's own mesh.
         if any(step_mesh.is_step(m) for m in models):
             build_job.stage("Turning the STEP file into a mesh the "
                             "slicer's engine can read.")
@@ -292,7 +292,7 @@ def create_project(exe, donor_path, model_paths, target_path):
                 "The slicer engine changed the old project's objects "
                 f"while building ({donor_count} went in, "
                 f"{len(donor_ids)} came out recognisable), so "
-                "AccessSlice cannot tell them apart from your model "
+                "Orca-Accessible-Wrapper cannot tell them apart from your model "
                 "and stopped rather than open a mixed project. Use "
                 "the guided way further down the Start page for this "
                 "model, and please report it.")

@@ -1,4 +1,4 @@
-"""make_icon.py - draw accessslice.ico from the CSS logo mark.
+"""make_icon.py - draw orca-accessible-wrapper.ico from the CSS logo mark.
 
 The app's logo mark is drawn in CSS (style.css, .app-mark): a rounded
 accent-coloured square with two horizontal gaps, a plate with a layer
@@ -73,6 +73,6 @@ def build(target):
 
 
 if __name__ == "__main__":
-    out = Path(__file__).with_name("accessslice.ico")
+    out = Path(__file__).with_name("orca-accessible-wrapper.ico")
     build(out)
     print(f"wrote {out} ({out.stat().st_size} bytes)")

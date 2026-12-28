@@ -404,7 +404,7 @@ class FamilyCompat:
         if not found or found in self.VERIFIED_SERIES:
             return None
         return (f"{what} comes from {self.flavour.display_name} version "
-                f"{found}, which AccessSlice has not been verified "
+                f"{found}, which Orca-Accessible-Wrapper has not been verified "
                 f"against yet (verified: {self.VERIFIED_TEXT}). "
                 "Everything is still checked structurally on every "
                 "save, but if a value looks wrong, stop and report it.")
@@ -527,7 +527,7 @@ class FamilyNewJob:
                                                     filament_name)
         except profiles.ProfileError as e:
             raise ProjectError(str(e))
-        staging = Path(tempfile.mkdtemp(prefix="accessslice-newjob-"))
+        staging = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-newjob-"))
         try:
             files = {}
             for kind, name, values in (("machine", printer_name, machine),
@@ -553,7 +553,7 @@ class FamilyNewJob:
                 path.write_text(json.dumps(data, indent=1), encoding="utf-8")
                 files[kind] = path
             # OrcaSlicer's and Creality Print's command lines refuse
-            # every STEP file (see step_mesh); AccessSlice meshes it.
+            # every STEP file (see step_mesh); Orca-Accessible-Wrapper meshes it.
             if any(step_mesh.is_step(m) for m in models):
                 build_job.stage("Turning the STEP file into a mesh the "
                                 "slicer's engine can read.")

@@ -1,4 +1,4 @@
-"""server.py - AccessSlice's local web server and routing.
+"""server.py - Orca-Accessible-Wrapper's local web server and routing.
 
 A small stdlib HTTP server, bound to 127.0.0.1 unless server mode is
 told to listen on the network (servermode.py). Every screen is an
@@ -52,11 +52,6 @@ Routes:
   GET  /api/control         the running command's events as JSON
   POST /project/close       close the project
   GET  /static/<file>       stylesheet and the one script
-  POST /update/open         open the download page in the browser
-  POST /update/download     download the new version's installer
-  GET  /update              its progress, then "Install now?"
-  GET  /api/update          the download's progress as JSON
-  POST /update/install      start the verified installer and close
 """
 
 import datetime
@@ -73,8 +68,6 @@ from pathlib import Path
 import backends
 import build_job
 import config_store
-import coffee
-import online
 import step_mesh
 import wizard
 import diagnostics
@@ -85,7 +78,6 @@ import preview
 import printer_control
 import slicer_project
 import toolpath
-import updater
 import viewport
 import webui
 from errors import ProjectError
@@ -94,7 +86,7 @@ from watcher import FolderWatcher
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # The names this server answers to; anything else in a Host header
-# is a request that was not meant for AccessSlice's own window.
+# is a request that was not meant for Orca-Accessible-Wrapper's own window.
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 # One user, one machine, one open project: module-level state is right.
@@ -208,7 +200,6 @@ def launch_slicer(config, file_path=None):
     diagnostics.log("Launched the slicer"
                     + (f" with {Path(file_path).name}" if file_path
                        else ""))
-    online.count("slicer_opened")
 
 
 def device_plan(config, machine):
@@ -240,7 +231,7 @@ def device_plan(config, machine):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AccessSlice"
+    server_version = "Orca-Accessible-Wrapper"
 
     # Silence per-request console noise; errors still surface normally.
     def log_message(self, fmt, *args):
@@ -255,12 +246,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
-
-    @staticmethod
-    def _update_snapshot():
-        """The update download of this run, as a dict, or None."""
-        job = updater.current()
-        return job.snapshot() if job else None
 
     def _send_json(self, obj):
         data = json.dumps(obj).encode("utf-8")
@@ -396,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
     def _refuse(self, why):
         """403 with a plain-words page; the attempt goes to the log."""
         diagnostics.log(
-            f"Refused a request that did not come from AccessSlice's own "
+            f"Refused a request that did not come from Orca-Accessible-Wrapper's own "
             f"window ({why}; Host: {self.headers.get('Host')!r}, Origin: "
             f"{self.headers.get('Origin')!r}, path: {self.path})")
         if self._server_names() is not None:
@@ -404,19 +389,19 @@ class Handler(BaseHTTPRequestHandler):
                 "Request refused",
                 "<h1>Request refused</h1>"
                 "<p>This request came from another website, or used a name "
-                "for this server that AccessSlice does not know, so nothing "
+                "for this server that Orca-Accessible-Wrapper does not know, so nothing "
                 "was done.</p>"
                 "<p>If you typed the address yourself, use the server's IP "
-                "address instead, or start AccessSlice with --allow-host "
+                "address instead, or start Orca-Accessible-Wrapper with --allow-host "
                 "followed by the name you used.</p>"), code=403)
         self._send_error_page(webui.page(
             "Request refused",
             "<h1>Request refused</h1>"
-            "<p>AccessSlice only accepts requests from its own window. "
+            "<p>Orca-Accessible-Wrapper only accepts requests from its own window. "
             "This one arrived from somewhere else - typically another "
-            "website open in a browser trying to reach AccessSlice on "
+            "website open in a browser trying to reach Orca-Accessible-Wrapper on "
             "this computer - so nothing was done.</p>"
-            "<p>If you were using AccessSlice normally when you saw this, "
+            "<p>If you were using Orca-Accessible-Wrapper normally when you saw this, "
             "open it again from the Start menu; the attempt was recorded "
             "on the Diagnostics page.</p>"), code=403)
 
@@ -446,7 +431,6 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except ProjectError as e:
             diagnostics.log(f"Problem shown to the user: {e}")
-            online.count("problems_shown")
             self._send_error_page(webui.page(
                 "Problem", f"<h1>Problem</h1>"
                 f"<p>{webui.esc(str(e))}</p>"
@@ -459,12 +443,11 @@ class Handler(BaseHTTPRequestHandler):
         technical traceback in the diagnostics log."""
         context = f"{doing_what} ({self.path})"
         diagnostics.log_exception(context, exc)
-        online.count("unexpected_errors")
         self._send_error_page(webui.page(
             "Unexpected problem",
             "<h1>Unexpected problem</h1>"
-            f"<p>AccessSlice hit an internal error while {webui.esc(doing_what)}. "
-            "This is a bug in AccessSlice, not a mistake on your part.</p>"
+            f"<p>Orca-Accessible-Wrapper hit an internal error while {webui.esc(doing_what)}. "
+            "This is a bug in Orca-Accessible-Wrapper, not a mistake on your part.</p>"
             "<p>Your project file on disk was not changed by this - "
             "changes are only ever written when a save reports success.</p>"
             "<p>The technical details were written to the diagnostics "
@@ -497,20 +480,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_wizard(config, parts[1:])
 
         if parts == [""]:
-            # The coffee pop-up's week counts from the first start.
-            if coffee.note_first_run(config):
-                config_store.save(config)
             return self._send_html(webui.render_home(
                 config, self._recent_entries(config), msg=self._msg(),
                 slicer_name=slicer_display_name(config),
-                coffee=coffee.due(config),
                 printer=backend_for(config).lan is not None,
                 control=getattr(backend_for(config).lan, "CAN_CONTROL",
-                                False),
-                usage_question=not online.usage_asked(config),
-                update=online.update_available(config),
-                in_app=updater.offer(config),
-                download=self._update_snapshot()))
+                                False)))
         if parts == ["tour"]:
             first = self._query().get("first", [""])[0] == "1"
             return self._send_html(webui.render_tour(
@@ -656,22 +631,6 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["building"]:
             return self._get_building(config)
 
-        if parts == ["update"]:
-            offer = updater.offer(config)
-            return self._send_html(webui.render_update(
-                offer, self._update_snapshot(),
-                unsaved=bool(state["session"] and state["session"].pending),
-                msg=self._msg()))
-        if parts == ["api", "update"]:
-            snap = self._update_snapshot()
-            if snap is None:
-                return self._send_json({"status": "none", "next": "/"})
-            return self._send_json({
-                "status": snap["status"],
-                "text": updater.progress_words(snap),
-                "next": (None if snap["status"] == "downloading"
-                         else "/update")})
-
         if parts == ["api", "slice"]:
             job = state["slice_job"]
             if job is None:
@@ -701,16 +660,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_files(
                 config.get("projects_dir", ""),
                 self._folder_entries(config), msg=self._msg()))
-
-        if parts == ["privacy"]:
-            # Not "state": that name is the server's global state.
-            saved = online.load_state()
-            return self._send_html(webui.render_privacy(
-                online.update_check_enabled(config),
-                online.usage_enabled(config),
-                online.usage_asked(config),
-                online.report_payload(config, saved), saved,
-                online.EVENTS, msg=self._msg()))
 
         if parts == ["diagnostics"]:
             return self._send_html(webui.render_diagnostics(
@@ -955,7 +904,6 @@ class Handler(BaseHTTPRequestHandler):
         except ProjectError as e:
             # Friendly failure: back to a sensible page with the message.
             diagnostics.log(f"Problem shown to the user: {e}")
-            online.count("problems_shown")
             target = "/project/review" if state["session"] else "/"
             try:
                 self._redirect(target, msg=f"Problem: {e}")
@@ -1000,73 +948,8 @@ class Handler(BaseHTTPRequestHandler):
             config["tour_seen"] = True
             config_store.save(config)
             return self._redirect("/", msg=(
-                "AccessSlice is ready. Help and tour in the top "
+                "Orca-Accessible-Wrapper is ready. Help and tour in the top "
                 "navigation brings the tour back any time."))
-        if parts == ["coffee", "open"]:
-            coffee.open_page()
-            config_store.save(coffee.rest(config))
-            diagnostics.log("Opened the buy-me-a-coffee page in the "
-                            "browser")
-            return self._redirect("/", msg=(
-                "Opened buymeacoffee.com/accessible3d in your web "
-                "browser - thank you!"))
-        if parts == ["coffee", "later"]:
-            config_store.save(coffee.rest(config))
-            return self._redirect("/", msg=(
-                "No problem - AccessSlice will ask again in about a "
-                "month."))
-        if parts == ["usage", "answer"]:
-            yes = field("answer") == "yes"
-            config_store.save(online.set_usage(config, yes))
-            diagnostics.log("Anonymous usage reports "
-                            + ("turned on" if yes else "declined"))
-            return self._redirect("/", msg=(
-                "Thank you - AccessSlice will send an anonymous report "
-                "about once a week. The Privacy page shows exactly what "
-                "is sent." if yes else
-                "Understood - nothing about how you use AccessSlice is "
-                "sent. The Privacy page changes this any time."))
-        if parts == ["privacy", "usage"]:
-            on = field("on") == "yes"
-            config_store.save(online.set_usage(config, on))
-            diagnostics.log("Anonymous usage reports turned "
-                            + ("on" if on else "off"))
-            return self._redirect("/privacy", msg=(
-                "Anonymous usage reports are on." if on else
-                "Anonymous usage reports are off, and what was counted "
-                "so far is deleted."))
-        if parts == ["privacy", "update-check"]:
-            on = field("on") == "yes"
-            config_store.save(online.set_update_check(config, on))
-            diagnostics.log("Update check turned "
-                            + ("on" if on else "off"))
-            return self._redirect("/privacy", msg=(
-                "The update check is on." if on else
-                "The update check is off."))
-        if parts == ["update", "download"]:
-            offer = updater.offer(config)
-            if offer is None:
-                return self._redirect("/", msg=(
-                    "There is no update to download from inside "
-                    "AccessSlice right now."))
-            updater.start_download(offer[0], offer[1])
-            return self._redirect("/update", msg=(
-                f"Downloading AccessSlice {offer[0]}."))
-        if parts == ["update", "install"]:
-            offer = updater.offer(config)
-            if offer is None:
-                return self._redirect("/")
-            try:
-                updater.install(offer[0], offer[1])
-            except updater.UpdateError as e:
-                return self._redirect("/update", msg=str(e))
-            return self._send_html(webui.render_installing(offer[0]))
-        if parts == ["update", "open"]:
-            url = online.open_download(config)
-            diagnostics.log(f"Opened the download page {url}")
-            return self._redirect("/", msg=(
-                f"Opened {url} in your web browser."))
-
         if parts[:1] == ["printer"] and len(parts) >= 2:
             return self._post_printer(config, parts[1:], form, field)
 
@@ -1211,7 +1094,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect("/project/send")
             if session.is_stale():
                 return self._redirect("/project/quality", msg=(
-                    "The project file changed on disk after AccessSlice "
+                    "The project file changed on disk after Orca-Accessible-Wrapper "
                     "read it - probably saved from "
                     f"{slicer_display_name(config)}. Reload "
                     "the file from disk (the warning on this page has "
@@ -1243,7 +1126,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._post_copy_usb(session, config, field)
             except ProjectError as e:
                 diagnostics.log(f"Problem shown to the user: {e}")
-                online.count("problems_shown")
                 return self._redirect("/project/slice-report",
                                       msg=f"Problem: {e}")
 
@@ -1419,7 +1301,7 @@ class Handler(BaseHTTPRequestHandler):
         except ProjectError as e:
             diagnostics.log(f"Printer control problem: {e}")
             return self._redirect(back, msg=f"Problem: {e}")
-        return self._redirect(back, msg="Problem: AccessSlice knows no "
+        return self._redirect(back, msg="Problem: Orca-Accessible-Wrapper knows no "
                                         "such printer action.")
 
     def _post_printer_connection(self, config, backend, field):
@@ -1514,7 +1396,6 @@ class Handler(BaseHTTPRequestHandler):
                         + lan.status_lines(merged)[0])
                 getattr(lan, action + "_print")(ip)
                 diagnostics.log(f"Printer asked to {action} its print")
-                online.count("printer_controls")
                 done = {"pause": "paused", "resume": "resumed",
                         "stop": "stopped"}[action]
                 return self._redirect("/printer/control", msg=(
@@ -1531,7 +1412,6 @@ class Handler(BaseHTTPRequestHandler):
                     + lan.status_lines(merged)[0])
             getattr(lan, action + "_job")(ip, job_id, **kwargs)
             diagnostics.log(f"Printer job {job_id} asked to {action}")
-            online.count("printer_controls")
             done = {"pause": "paused", "resume": "resumed",
                     "stop": "stopped"}[action]
             return self._redirect("/printer/control", msg=(
@@ -1594,7 +1474,6 @@ class Handler(BaseHTTPRequestHandler):
             self._printer_file_start_check(lan, ip, kwargs, field)
             lan.start_print(ip, path, **kwargs)
             diagnostics.log(f"Printer asked to print {path}")
-            online.count("printer_controls")
             return self._redirect("/printer", msg=(
                 f"Asked the printer to print {path}. The lines below "
                 "are the printer's own report."))
@@ -1605,7 +1484,6 @@ class Handler(BaseHTTPRequestHandler):
                     "the Delete button first.")
             lan.delete_file(ip, path, **kwargs)
             diagnostics.log(f"Deleted {path} from the printer")
-            online.count("printer_controls")
             return self._redirect(back, msg=f"Deleted {path} from the "
                                             "printer.")
         if verb == "upload":
@@ -1635,7 +1513,6 @@ class Handler(BaseHTTPRequestHandler):
             lan.upload_gcode(ip, target, data, **kwargs)
             diagnostics.log(f"Uploaded {source} to the printer as "
                             f"{target}")
-            online.count("printer_controls")
             if start:
                 lan.start_print(ip, target, **kwargs)
                 return self._redirect("/printer", msg=(
@@ -1644,7 +1521,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect(back, msg=(
                 f"Uploaded {name} ({len(data) // 1024} KB) to the "
                 "printer."))
-        raise ProjectError("AccessSlice knows no such file action.")
+        raise ProjectError("Orca-Accessible-Wrapper knows no such file action.")
 
     def _post_setup(self, config, field):
         problems, exe_note = self._apply_setup(config, field)
@@ -1654,7 +1531,7 @@ class Handler(BaseHTTPRequestHandler):
         # later visits to Settings go straight home.
         target = "/" if config.get("tour_seen") else "/tour?first=1"
         return self._redirect(
-            target, msg="Setup complete. AccessSlice is ready to use."
+            target, msg="Setup complete. Orca-Accessible-Wrapper is ready to use."
                         + (f" {exe_note}" if exe_note else ""))
 
     @staticmethod
@@ -1689,7 +1566,7 @@ class Handler(BaseHTTPRequestHandler):
                 exe_note = (f"The program path switched to "
                             f"{backend.display_name} at {slicer_exe}.")
             elif slicer_exe:
-                exe_note = (f"AccessSlice found {backend.display_name} "
+                exe_note = (f"Orca-Accessible-Wrapper found {backend.display_name} "
                             f"at {slicer_exe} by itself.")
         problems = []
         if projects_dir:
@@ -1702,7 +1579,7 @@ class Handler(BaseHTTPRequestHandler):
         if not slicer_exe or not Path(slicer_exe).is_file():
             problems.append("The slicer program was not found at that "
                             "path. Leave the field empty to let "
-                            "AccessSlice look in the standard install "
+                            "Orca-Accessible-Wrapper look in the standard install "
                             "places.")
         elif (backend.exe_names
               and Path(slicer_exe).name.lower()
@@ -1712,7 +1589,7 @@ class Handler(BaseHTTPRequestHandler):
             problems.append(
                 f"That file is not {backend.display_name}'s program - "
                 f"its program is called {expected}."
-                + (f" AccessSlice found it at {detected}; paste that, "
+                + (f" Orca-Accessible-Wrapper found it at {detected}; paste that, "
                    "or leave the field empty to use it."
                    if detected else ""))
         if problems:
@@ -1797,7 +1674,7 @@ class Handler(BaseHTTPRequestHandler):
                   "key_help": getattr(lan, "KEY_HELP", "")}
         if from_slicer:
             values["found_note"] = (
-                f"AccessSlice found the address in "
+                f"Orca-Accessible-Wrapper found the address in "
                 f"{backend.display_name}'s own records and filled it "
                 "in. Press Test to make sure the printer answers there.")
         if values["needs_key"]:
@@ -1839,13 +1716,13 @@ class Handler(BaseHTTPRequestHandler):
             lines.append(f"The printer's address is {address}."
                          if address else
                          "The printer's address is not known yet - "
-                         "AccessSlice asks for it at the first send.")
+                         "Orca-Accessible-Wrapper asks for it at the first send.")
         else:
             lines.append(f"Prints are sent through {backend.display_name}'s "
-                         "own send window; AccessSlice tells you the keys.")
+                         "own send window; Orca-Accessible-Wrapper tells you the keys.")
         lines.append(f"The {printer_name} "
-                     + ("has been tested with AccessSlice." if tested else
-                        "has not been tested with AccessSlice yet."))
+                     + ("has been tested with Orca-Accessible-Wrapper." if tested else
+                        "has not been tested with Orca-Accessible-Wrapper yet."))
         return lines
 
     def _post_wizard(self, config, rest, field):
@@ -1915,7 +1792,7 @@ class Handler(BaseHTTPRequestHandler):
             if not config_store.is_complete(config):
                 folders = steps.index("folders") + 1
                 return self._redirect(f"/welcome/{folders}", msg=(
-                    "One thing is still needed before AccessSlice can "
+                    "One thing is still needed before Orca-Accessible-Wrapper can "
                     "start: the projects folder and the slicer "
                     "program."))
             config[wizard.DONE_KEY] = True
@@ -1924,7 +1801,7 @@ class Handler(BaseHTTPRequestHandler):
                             + config[wizard.CONFIG_KEY])
             target = "/" if config.get("tour_seen") else "/tour?first=1"
             return self._redirect(target, msg=(
-                "Setup complete. AccessSlice is ready to use."))
+                "Setup complete. Orca-Accessible-Wrapper is ready to use."))
         # Next and Skip simply move on.
         return self._redirect(after if number < len(steps) else here)
 
@@ -1964,7 +1841,6 @@ class Handler(BaseHTTPRequestHandler):
             f"Opened {session.path.name} (written by "
             f"{session.application}, "
             f"{len(session.structure_notes)} structure note(s))")
-        online.count("projects_opened")
         # Structure notes are spoken with the open message AND stay
         # visible on every editor page until the project is closed.
         notes = " ".join(session.structure_notes)
@@ -2006,7 +1882,7 @@ class Handler(BaseHTTPRequestHandler):
                 "must include the folder and the file name."))
         if model_path.suffix.lower() not in backend.newjob.MODEL_SUFFIXES:
             return self._redirect("/start", msg=(
-                f"{model_path.name} is not a model file AccessSlice "
+                f"{model_path.name} is not a model file Orca-Accessible-Wrapper "
                 "can start from. It takes STL, STEP and OBJ files. "
                 "A 3MF project opens directly from the Open a "
                 "project page instead."))
@@ -2030,7 +1906,7 @@ class Handler(BaseHTTPRequestHandler):
         if donor is None:
             return self._redirect("/start", msg=(
                 f"No project saved for {printer} exists yet, and "
-                "AccessSlice builds new projects on the settings of an "
+                "Orca-Accessible-Wrapper builds new projects on the settings of an "
                 f"existing one. Use the {slicer_display_name(config)} "
                 "way further down "
                 "this page once - every job for this printer after "
@@ -2075,14 +1951,10 @@ class Handler(BaseHTTPRequestHandler):
         if job.status == "failed":
             diagnostics.log(f"New job from {job.model_name} failed: "
                             f"{job.error}")
-            online.count("jobs_failed")
             return self._redirect("/start", msg=f"Problem: {job.error}")
         diagnostics.log(f"New job: created {job.target.name} from "
                         f"{job.model_name} (donor {job.donor_name}) in "
                         f"{job.elapsed()} s")
-        online.count("jobs_created", printer=job.printer)
-        if step_mesh.is_step(job.model_name):
-            online.count("jobs_from_step")
         learn(config, "known_printers", [job.printer])
         try:
             return self._open_project(str(job.target), config,
@@ -2127,7 +1999,7 @@ class Handler(BaseHTTPRequestHandler):
         """After staging: normal redirect, or Studio's infill question.
 
         Studio pops its 100%-density dialog the moment the bad
-        combination appears; AccessSlice does the same by landing on
+        combination appears; Orca-Accessible-Wrapper does the same by landing on
         the question page instead of back on the tab. Answering (or
         fixing the values by hand) clears it.
         """
@@ -3084,7 +2956,6 @@ class Handler(BaseHTTPRequestHandler):
         diagnostics.log(
             f"LAN send: uploaded {name} ({len(data) // 1024} KB) to "
             f"{ip} and asked it to start")
-        online.count("sends_network")
         return self._redirect("/printer", msg=(
             f"Uploaded {name} to the printer and asked it to start. "
             "The lines below are the printer's own report - check "
@@ -3110,7 +2981,6 @@ class Handler(BaseHTTPRequestHandler):
                    and backend.lan is not None else None)
         copied = usbcopy.copy_to(out, target, extract=extract)
         diagnostics.log(f"Copied {copied.name} to {copied.parent}")
-        online.count("sends_usb")
         return self._redirect("/project/slice-report", msg=(
             f"Copied {copied.name} to {copied.parent}. "
             + usbcopy.after_copy_note(target)))
@@ -3173,7 +3043,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/project/send")
         if session.is_stale():
             return self._redirect("/project/quality", msg=(
-                "The project file changed on disk after AccessSlice "
+                "The project file changed on disk after Orca-Accessible-Wrapper "
                 "read it - probably saved from "
                 f"{slicer_display_name(config)}. Reload "
                 "the file from disk (the warning on this page has the "
@@ -3205,14 +3075,12 @@ class Handler(BaseHTTPRequestHandler):
                     f"{engine.friendly_duration(r['total_time_s'])}"
                     f" print time, {r['total_grams']:.1f} g, "
                     f"{len(r['warnings'])} warning(s)")
-                online.count("slices_done", printer=printer)
             elif finished.status != "cancelled":
                 problem = (finished.report or {}).get("error_string") \
                     or (finished.report or {}).get("problem") or ""
                 diagnostics.log(
                     f"Slice {finished.status} on {session.path.name} "
                     f"after {e} s: {problem}")
-                online.count("slices_failed", printer=printer)
 
         # One plate of several: the engine slices a copy holding that
         # plate alone, so the printable file has no other plate for
@@ -3220,7 +3088,7 @@ class Handler(BaseHTTPRequestHandler):
         single = {}
         if (plate != "0" and session.supports_plates
                 and len(session.plates()) > 1):
-            folder = Path(tempfile.mkdtemp(prefix="accessslice-plate-"))
+            folder = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-plate-"))
             try:
                 single = {"engine_input": slicer_project.one_plate_copy(
                               session.path, plate,

@@ -171,7 +171,7 @@ class SetPrinterTests(SandboxedConfCase):
                          ["Bambu PLA Matte @BBL H2C"])
         self.assertEqual(data["app"]["user_last_selected_machine"],
                          "SER-H2C-001")
-        backup = path.with_suffix(".conf.pre-accessslice-backup")
+        backup = path.with_suffix(".conf.pre-orca-accessible-wrapper-backup")
         self.assertTrue(backup.is_file(), "backup must be written")
 
     def test_round_trip_back_to_x1c(self):
@@ -247,7 +247,7 @@ class StudioRunningTests(unittest.TestCase):
 
     def test_a_nonexistent_process_reads_as_not_running(self):
         self.assertFalse(studio_config.studio_running(
-            r"C:\nowhere\accessslice-test-not-a-real-program.exe"))
+            r"C:\nowhere\orca-accessible-wrapper-test-not-a-real-program.exe"))
 
 
 if __name__ == "__main__":

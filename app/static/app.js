@@ -1,4 +1,4 @@
-/* AccessSlice - the app's JavaScript, loaded on every page.
+/* Orca-Accessible-Wrapper - the app's JavaScript, loaded on every page.
  *
  * Three small jobs, all in service of screen-reader comfort:
  *
@@ -38,7 +38,7 @@
         var field = e.target.querySelector("input, select, textarea");
         if (field && field.id) id = field.id;
       }
-      sessionStorage.setItem("accessslice-focus", id);
+      sessionStorage.setItem("orca-accessible-wrapper-focus", id);
     } catch (err) { /* storage unavailable - focus simply stays at top */ }
   });
 
@@ -56,14 +56,14 @@
   // question is the page (Edis, 2026-09-21).
   var autoFirst = document.querySelector("[autofocus]");
   try {
-    var wanted = sessionStorage.getItem("accessslice-focus");
+    var wanted = sessionStorage.getItem("orca-accessible-wrapper-focus");
     if (autoFirst) {
-      sessionStorage.removeItem("accessslice-focus");
+      sessionStorage.removeItem("orca-accessible-wrapper-focus");
       if (typeof autoFirst.focus === "function") autoFirst.focus();
       wanted = "";
     }
     if (wanted) {
-      sessionStorage.removeItem("accessslice-focus");
+      sessionStorage.removeItem("orca-accessible-wrapper-focus");
       var el = document.getElementById(wanted);
 
       var echoAfter = function (target) {
@@ -107,47 +107,6 @@
       }
     }
   } catch (err) { /* fine */ }
-
-  /* --------------------------------------------- the coffee pop-up */
-
-  // The server renders the monthly coffee dialog already open, so it
-  // is readable without script. Here it becomes a real modal: closed
-  // and reopened with showModal(), which the screen reader announces
-  // as a dialog and which keeps the focus inside it. Escape is "Not
-  // now" - the later form is posted, so the pop-up rests a month
-  // instead of returning on the next visit to Home.
-  var coffeeDialog = document.getElementById("coffee-dialog");
-  if (coffeeDialog && typeof coffeeDialog.showModal === "function") {
-    try {
-      coffeeDialog.close();
-      coffeeDialog.showModal();
-      var coffeeFirst = document.getElementById("coffee-open");
-      if (coffeeFirst) coffeeFirst.focus();
-    } catch (err) { /* stays an open, non-modal dialog */ }
-    coffeeDialog.addEventListener("cancel", function (e) {
-      e.preventDefault();
-      var later = document.getElementById("coffee-later-form");
-      if (later) later.submit();
-    });
-  }
-
-  // The one-time usage-statistics question works the same way.
-  // Escape is "No, thank you": nothing is sent unless the user says
-  // yes, and the question does not come back.
-  var usageDialog = document.getElementById("usage-dialog");
-  if (usageDialog && typeof usageDialog.showModal === "function") {
-    try {
-      usageDialog.close();
-      usageDialog.showModal();
-      var usageFirst = document.getElementById("usage-yes");
-      if (usageFirst) usageFirst.focus();
-    } catch (err) { /* stays an open, non-modal dialog */ }
-    usageDialog.addEventListener("cancel", function (e) {
-      e.preventDefault();
-      var no = document.getElementById("usage-no-form");
-      if (no) no.submit();
-    });
-  }
 
   /* -------------------------------------------------- announcements */
 
@@ -205,7 +164,7 @@
           })
           .catch(function () {
             button.focus();
-            say("Lost contact with AccessSlice - type the path into "
+            say("Lost contact with Orca-Accessible-Wrapper - type the path into "
                 + "the field instead.");
           });
       });
@@ -238,7 +197,7 @@
         if (note) {
           note.textContent = path
             ? "Path switched to " + name + " at " + path + "."
-            : "AccessSlice did not find " + name + " in its standard " +
+            : "Orca-Accessible-Wrapper did not find " + name + " in its standard " +
               "install places - type the full path to its program.";
         }
       });
@@ -310,7 +269,7 @@
               : "Not done: " + data.name + ". " + (data.text || "");
             if (controlAlert) controlAlert.textContent = ended;
             controlLine.textContent = ended;
-            document.title = ended + " - AccessSlice";
+            document.title = ended + " - Orca-Accessible-Wrapper";
             refreshStatus();
             return;
           }
@@ -318,7 +277,7 @@
         })
         .catch(function () {
           controlLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
+            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
             "running?";
         });
     };
@@ -366,7 +325,7 @@
                 : "The print has stopped.";
             if (alertEl) alertEl.textContent = ended;
             printerLine.textContent = ended + " " + data.text;
-            document.title = ended + " - AccessSlice";
+            document.title = ended + " - Orca-Accessible-Wrapper";
             return;
           }
           printerLine.textContent = data.text;
@@ -374,7 +333,7 @@
         })
         .catch(function () {
           printerLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
+            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
             "running?";
         });
     };
@@ -409,45 +368,12 @@
         })
         .catch(function () {
           buildLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
+            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
             "running?";
         });
     };
 
     setTimeout(buildPoll, 1000);
-    return;
-  }
-
-  /* ------------------------------------------- update-download poll */
-
-  // The update page while the installer downloads: poll every second,
-  // speak the progress every ten seconds, and load the question page
-  // ("Install now?") the moment the download is checked or failed.
-  // Without script the page's "Check progress" link does the same.
-  var updateLine = document.getElementById("update-line");
-  if (updateLine) {
-    var updateTicks = 0;
-    var updatePoll = function () {
-      fetch("/api/update")
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (data.next) {
-            window.location = data.next;
-            return;
-          }
-          updateTicks += 1;
-          if (updateTicks % 10 === 0 && data.text) {
-            updateLine.textContent = data.text;
-          }
-          setTimeout(updatePoll, 1000);
-        })
-        .catch(function () {
-          updateLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
-            "running?";
-        });
-    };
-    setTimeout(updatePoll, 1000);
     return;
   }
 
@@ -482,7 +408,7 @@
         })
         .catch(function () {
           sliceLine.textContent =
-            "Lost contact with AccessSlice - is the program still " +
+            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
             "running?";
         });
     };
@@ -511,7 +437,7 @@
           // explicitly unwanted.
           line.textContent =
             "Found " + data.name + " - do you want to open it in " +
-            "AccessSlice? Choose below.";
+            "Orca-Accessible-Wrapper? Choose below.";
           var link = document.getElementById("open-found-link");
           if (link) {
             link.textContent = "Yes, open " + data.name;
@@ -530,7 +456,7 @@
       })
       .catch(function () {
         line.textContent =
-          "Lost contact with AccessSlice - is the program still running?";
+          "Lost contact with Orca-Accessible-Wrapper - is the program still running?";
       });
   }
 

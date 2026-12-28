@@ -1,4 +1,4 @@
-"""build.py - build the packaged AccessSlice program and its installer.
+"""build.py - build the packaged Orca-Accessible-Wrapper program and its installer.
 
     python packaging\\build.py            bundle + installer
     python packaging\\build.py --bundle   the PyInstaller bundle only
@@ -7,14 +7,14 @@ Steps, in order:
 
 1. Write packaging\\build\\version_info.txt from app\\version.py so the
    .exe carries the version in its file properties.
-2. PyInstaller one-folder bundle from packaging\\AccessSlice.spec into
-   packaging\\dist\\AccessSlice\\ (AccessSlice.exe + _internal).
-3. Inno Setup (ISCC.exe) compiles packaging\\AccessSlice.iss into
-   packaging\\output\\AccessSlice-Setup-<version>.exe.
+2. PyInstaller one-folder bundle from packaging\\Orca-Accessible-Wrapper.spec into
+   packaging\\dist\\Orca-Accessible-Wrapper\\ (Orca-Accessible-Wrapper.exe + _internal).
+3. Inno Setup (ISCC.exe) compiles packaging\\Orca-Accessible-Wrapper.iss into
+   packaging\\output\\Orca-Accessible-Wrapper-Setup-<version>.exe.
 
 Code signing happens in the same run when packaging\\signing.json
 exists (it is git-ignored; packaging\\signing.example.json shows the
-shape and packaging\\README.md the options): AccessSlice.exe is
+shape and packaging\\README.md the options): Orca-Accessible-Wrapper.exe is
 signed after step 2, and Inno Setup signs the installer and the
 uninstaller it embeds. Without that file the build is unsigned, which
 is how the first release ships. --unsigned skips signing even when
@@ -94,7 +94,7 @@ def sign_command(cfg, path):
     configured certificate selection, the file."""
     return ([str(cfg["signtool"]), "sign", "/fd", "SHA256",
              "/tr", cfg["timestamp"], "/td", "SHA256",
-             "/d", "AccessSlice"] + cfg["sign_args"] + [str(path)])
+             "/d", "Orca-Accessible-Wrapper"] + cfg["sign_args"] + [str(path)])
 
 
 def inno_sign_command(cfg):
@@ -137,12 +137,12 @@ VSVersionInfo(
   kids=[
     StringFileInfo([
       StringTable('040904B0', [
-        StringStruct('CompanyName', 'AccessSlice'),
-        StringStruct('FileDescription', 'AccessSlice - accessible slicing for 3D printing'),
+        StringStruct('CompanyName', 'Orca-Accessible-Wrapper'),
+        StringStruct('FileDescription', 'Orca-Accessible-Wrapper - accessible slicing for 3D printing'),
         StringStruct('FileVersion', '{VERSION}'),
-        StringStruct('InternalName', 'AccessSlice'),
-        StringStruct('OriginalFilename', 'AccessSlice.exe'),
-        StringStruct('ProductName', 'AccessSlice'),
+        StringStruct('InternalName', 'Orca-Accessible-Wrapper'),
+        StringStruct('OriginalFilename', 'Orca-Accessible-Wrapper.exe'),
+        StringStruct('ProductName', 'Orca-Accessible-Wrapper'),
         StringStruct('ProductVersion', '{VERSION}')])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -162,13 +162,13 @@ def run(cmd, check=True, **kw):
 
 def build_bundle(signing=None):
     write_version_info()
-    dist = PACKAGING / "dist" / "AccessSlice"
+    dist = PACKAGING / "dist" / "Orca-Accessible-Wrapper"
     if dist.exists():
         shutil.rmtree(dist)
     run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
          "--distpath", PACKAGING / "dist", "--workpath", PACKAGING / "build",
-         PACKAGING / "AccessSlice.spec"])
-    exe = dist / "AccessSlice.exe"
+         PACKAGING / "Orca-Accessible-Wrapper.spec"])
+    exe = dist / "Orca-Accessible-Wrapper.exe"
     if not exe.is_file():
         raise SystemExit(f"PyInstaller finished but {exe} is missing")
     print(f"bundle: {exe}")
@@ -192,10 +192,10 @@ def build_installer(signing=None):
     cmd = [find_iscc(), f"/DAppVersion={VERSION}", f"/O{out}"]
     if signing:
         # /S defines the sign tool on the command line; the script's
-        # SignTool=accessslice line (under #ifdef Sign) refers to it.
-        cmd += ["/DSign=1", f"/Saccessslice={inno_sign_command(signing)}"]
-    run(cmd + [PACKAGING / "AccessSlice.iss"])
-    setup = out / f"AccessSlice-Setup-{VERSION}.exe"
+        # SignTool=wrappersign line (under #ifdef Sign) refers to it.
+        cmd += ["/DSign=1", f"/Swrappersign={inno_sign_command(signing)}"]
+    run(cmd + [PACKAGING / "Orca-Accessible-Wrapper.iss"])
+    setup = out / f"Orca-Accessible-Wrapper-Setup-{VERSION}.exe"
     if not setup.is_file():
         raise SystemExit(f"Inno Setup finished but {setup} is missing")
     print(f"installer: {setup}" + (" (signed)" if signing else " (unsigned)"))

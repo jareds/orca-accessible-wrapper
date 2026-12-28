@@ -1,6 +1,6 @@
 """Tests for choosing the build plate type (Textured PEI, Smooth PEI,
 SuperTack, Cool...) on the Adhesion tab - asked for by a blind user in
-December 2026: AccessSlice showed the plate but could not change it.
+December 2026: Orca-Accessible-Wrapper showed the plate but could not change it.
 
 Only the values each slicer's engine was verified to honour are
 offered (2026-12-05, docs/log.md): an unknown curr_bed_type is sliced

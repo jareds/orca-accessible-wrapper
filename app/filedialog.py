@@ -1,19 +1,19 @@
 """filedialog.py - the standard Windows Open dialog for the path fields.
 
-Typing a full path was the only way to give AccessSlice a file, and two
+Typing a full path was the only way to give Orca-Accessible-Wrapper a file, and two
 users asked for a browse button (2026-11): pasting a path is awkward
-when it was not copied before AccessSlice opened. Windows' own Open
+when it was not copied before Orca-Accessible-Wrapper opened. Windows' own Open
 dialog is the most familiar file chooser there is, and screen readers
 know it well, so a Browse button next to each path field opens exactly
 that dialog and puts the chosen path into the field.
 
-Stdlib only, like the rest of AccessSlice: comdlg32's GetOpenFileNameW
+Stdlib only, like the rest of Orca-Accessible-Wrapper: comdlg32's GetOpenFileNameW
 for files and shell32's SHBrowseForFolderW (with its edit box) for
 folders, through ctypes. The dialog is owned by the window in front -
-the AccessSlice window when its button was pressed - so it opens on top
+the Orca-Accessible-Wrapper window when its button was pressed - so it opens on top
 of it and focus returns there when it closes. Everything runs on the
 calling (request) thread; the server calls choose() outside its lock,
-so the rest of AccessSlice keeps answering while the dialog is open.
+so the rest of Orca-Accessible-Wrapper keeps answering while the dialog is open.
 """
 
 import ctypes

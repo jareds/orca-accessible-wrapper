@@ -4,7 +4,7 @@ The Prusa Accessible Control program (a separate wxPython window,
 2026-09-09 to 2026-09-11) proved on the real Core One that a
 screen-reader user can preheat, load, unload, move, home, calibrate
 and query the printer with nothing but PrusaLink. On 2026-09-12 that
-program's logic moved in here so AccessSlice has it on its own pages
+program's logic moved in here so Orca-Accessible-Wrapper has it on its own pages
 - this module is its portable core (the window is gone; the pages
 in webui.py and the routes in server.py replace it).
 
@@ -33,7 +33,7 @@ Facts learned on the real printer (Prusa Accessible Control LOG,
 - Command files are deleted after the job; never while it is still
   active.
 
-Everything stdlib-only, like the rest of AccessSlice. Nothing here
+Everything stdlib-only, like the rest of Orca-Accessible-Wrapper. Nothing here
 runs except from the user's explicit button press.
 """
 
@@ -47,7 +47,7 @@ import motion_guard
 from errors import ProjectError
 
 # Where the command files live on the printer's USB drive.
-JOB_FOLDER = "accessslice"
+JOB_FOLDER = "orca-accessible-wrapper"
 
 # How often a running command's state is read (seconds); the tests
 # turn it down against the simulator.
@@ -57,7 +57,7 @@ POLL_SECONDS = 1.0
 # the printer from asking a compatibility question that would need a
 # tap on the screen.
 DEFAULT_HEADER = [
-    "; AccessSlice command job",
+    "; Orca-Accessible-Wrapper command job",
     "; printer_model = COREONE",
     'M862.3 P "COREONE" ; printer model check',
     'M862.6 P "Input shaper" ; firmware feature check',
@@ -597,7 +597,7 @@ def _build_action(action, field, position=None):
         if name not in SNIPPETS:
             raise ProjectError("Choose a ready-made command first.")
         return (name, custom(SNIPPETS[name]))
-    raise ProjectError(f"AccessSlice knows no printer action '{action}'.")
+    raise ProjectError(f"Orca-Accessible-Wrapper knows no printer action '{action}'.")
 
 
 # ----------------------------------------------------- command jobs
@@ -974,7 +974,7 @@ def _move_check(lan, axis, delta):
     not move at all, that the printer refused the move (seen live
     2026-09-15: a Z move the K2 Plus's Klipper would not make is
     ignored without a word, and the page said nothing). Moves toward
-    the plate are AccessSlice's own refusals now (motion_guard), so
+    the plate are Orca-Accessible-Wrapper's own refusals now (motion_guard), so
     a printer refusal means the far end or an unhomed printer. Needs
     the position from before the step, so the step carries
     "before"."""
@@ -1256,7 +1256,7 @@ def _build_direct_action(action, field, lan, limits=None, position=None):
             raise ProjectError("Choose a ready-made command first.")
         return (name, [_step(line, {"gcodeCmd": line})
                        for line in custom(DIRECT_SNIPPETS[name])])
-    raise ProjectError(f"AccessSlice knows no printer action '{action}'.")
+    raise ProjectError(f"Orca-Accessible-Wrapper knows no printer action '{action}'.")
 
 
 def _busy(lan, merged):

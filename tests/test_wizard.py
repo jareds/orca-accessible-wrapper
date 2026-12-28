@@ -196,7 +196,7 @@ class TestBambuWalkthrough(WizardCase):
         _s, _h, body = request("GET", "/welcome/1")
         self.assertIn("step 1 of 4", body)
         self.assertIn("Install Bambu Studio", body)
-        self.assertIn("has been tested with AccessSlice", body)
+        self.assertIn("has been tested with Orca-Accessible-Wrapper", body)
         self.assertIn("Ctrl+Shift+G", body)
         self.assertIn("does not read a Bambu printer's status", body)
         status, headers, _b = request("POST", "/welcome/1",
@@ -256,7 +256,7 @@ class TestBambuWalkthrough(WizardCase):
     def test_an_untested_printer_says_so(self):
         self.choose("bambu-other")
         _s, _h, body = request("GET", "/welcome/1")
-        self.assertIn("has not been tested with AccessSlice yet", body)
+        self.assertIn("has not been tested with Orca-Accessible-Wrapper yet", body)
 
 
 class TestPrusaWalkthrough(WizardCase):

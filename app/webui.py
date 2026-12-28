@@ -1,4 +1,4 @@
-﻿"""webui.py - every AccessSlice screen as server-rendered HTML.
+﻿"""webui.py - every Orca-Accessible-Wrapper screen as server-rendered HTML.
 
 Design rules (from docs/v1-screens-and-workflow.md), applied everywhere:
 
@@ -13,13 +13,12 @@ Design rules (from docs/v1-screens-and-workflow.md), applied everywhere:
 Pages are ordinary full page loads (forms + redirects); the only
 JavaScript in the app is the waiting screen's poll for the folder
 watcher. Server-rendered pages are the sturdiest thing a screen reader
-can meet, which is why AccessSlice is built this way.
+can meet, which is why Orca-Accessible-Wrapper is built this way.
 """
 
 from html import escape as esc
 from urllib.parse import quote as urlquote
 
-import json
 
 import engine_driver
 import filedialog
@@ -28,7 +27,6 @@ import layer_events
 from version import VERSION
 import step_mesh
 import toolpath
-import updater
 import viewport
 # The settings catalog is reached through session.catalog: each
 # backend brings its own (Bambu's for the Orca family,
@@ -107,14 +105,14 @@ def page(title, body, msg=None, project=None, wide=False, scripts=(),
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{esc(title)} - AccessSlice</title>
+<title>{esc(title)} - Orca-Accessible-Wrapper</title>
 <link rel="stylesheet" href="/static/style.css">{head}
 </head>
 <body>
 <header class="banner">
-  <a class="app-name" href="/"><span class="app-mark" aria-hidden="true"></span>AccessSlice</a>
+  <a class="app-name" href="/"><span class="app-mark" aria-hidden="true"></span>Orca-Accessible-Wrapper</a>
   {project_note}
-  <nav aria-label="AccessSlice">
+  <nav aria-label="Orca-Accessible-Wrapper">
     <ul>
       <li><a href="/">Home</a></li>
       <li><a href="/files">Open a project</a></li>
@@ -240,7 +238,7 @@ def render_setup(config, detected_exe, slicers, configured=False,
     exe_value = config.get("slicer_exe") or detected_exe or ""
     example = getattr(texts, "EXE_EXAMPLE", "")
     exe_note = (
-        f"AccessSlice found {esc(current_name)} at {esc(detected_exe)}. "
+        f"Orca-Accessible-Wrapper found {esc(current_name)} at {esc(detected_exe)}. "
         "If that is right, leave the field as it is."
         if detected_exe and not config.get("slicer_exe")
         else "Full path to the slicer program"
@@ -252,7 +250,7 @@ def render_setup(config, detected_exe, slicers, configured=False,
     projects_value = config.get("projects_dir", "")
 
     if configured:
-        heading = "<h1>AccessSlice settings</h1>"
+        heading = "<h1>Orca-Accessible-Wrapper settings</h1>"
         intro = ("<p>Change any of these whenever you like - nothing here "
                  "is set in stone. Your choices apply from the next "
                  "action onward.</p>"
@@ -261,7 +259,7 @@ def render_setup(config, detected_exe, slicers, configured=False,
                  "the slicer and connecting the printer.</p>")
         finish = "Save settings"
     else:
-        heading = "<h1>Welcome to AccessSlice - one-minute setup</h1>"
+        heading = "<h1>Welcome to Orca-Accessible-Wrapper - one-minute setup</h1>"
         intro = ("<p>Three questions to get going. You can change every "
                  "answer later at any time, under Settings on the home "
                  "page.</p>")
@@ -280,8 +278,8 @@ def render_setup(config, detected_exe, slicers, configured=False,
   </fieldset>
   <fieldset>
     <legend><h2>2. Where should print projects live?</h2></legend>
-    <p>This is the folder AccessSlice watches. When you save a project
-    from your slicer into it, AccessSlice notices and offers to open
+    <p>This is the folder Orca-Accessible-Wrapper watches. When you save a project
+    from your slicer into it, Orca-Accessible-Wrapper notices and offers to open
     it. The folder is created if it does not exist.</p>
     <label for="projects_dir">Projects folder</label>
     <input type="text" id="projects_dir" name="projects_dir"
@@ -321,16 +319,16 @@ def render_wizard_choose(printers, current="", configured=False, msg=None):
     leave = ('<p><a href="/">Leave the wizard and go home</a> - nothing '
              "you set up before is changed.</p>" if configured else "")
     body = f"""
-<h1>Welcome to AccessSlice - setup wizard</h1>
-<p>This wizard takes you through everything AccessSlice needs, one
+<h1>Welcome to Orca-Accessible-Wrapper - setup wizard</h1>
+<p>This wizard takes you through everything Orca-Accessible-Wrapper needs, one
 step per page: installing your slicer, connecting the printer where
-AccessSlice talks to it directly, and saving one first project. Each
+Orca-Accessible-Wrapper talks to it directly, and saving one first project. Each
 page says exactly what to do and has a button for the next step. It
 takes about ten minutes, most of it in the slicer's installer.</p>
 <form method="post" action="/welcome">
 <fieldset>
   <legend><h2>Which printer is this for?</h2></legend>
-  <h3>Tested with AccessSlice</h3>
+  <h3>Tested with Orca-Accessible-Wrapper</h3>
   {tested}
   <h3>Not tested yet - expected to work the same way</h3>
   {others}
@@ -362,11 +360,11 @@ def render_wizard_step(printer_name, number, total, title, kind,
     the step's form needs (paths, address, found projects, checks)."""
     v = values or {}
     if kind == "folders":
-        exe_note = (f"AccessSlice found {esc(v.get('slicer_name', ''))} at "
+        exe_note = (f"Orca-Accessible-Wrapper found {esc(v.get('slicer_name', ''))} at "
                     f"{esc(v.get('detected', ''))}. If that is right, "
                     "leave the field as it is."
                     if v.get("detected") else
-                    f"AccessSlice did not find {esc(v.get('slicer_name', ''))}"
+                    f"Orca-Accessible-Wrapper did not find {esc(v.get('slicer_name', ''))}"
                     " in its standard install folder. Type the full path "
                     "to its program"
                     + (f", for example {esc(v['example'])}"
@@ -374,7 +372,7 @@ def render_wizard_step(printer_name, number, total, title, kind,
                     + " - or install it first and come back to this "
                     "page.")
         action = f"""
-<p>AccessSlice keeps your print projects in one folder on this
+<p>Orca-Accessible-Wrapper keeps your print projects in one folder on this
 computer. It is created if it does not exist yet; the suggested place
 is fine for almost everyone.</p>
 <form method="post" action="/welcome/{number}">
@@ -409,7 +407,7 @@ step</button>
 </div>"""
         found = v.get("found_note", "")
         action = f"""
-<p>AccessSlice sends prints to this printer itself, over your home
+<p>Orca-Accessible-Wrapper sends prints to this printer itself, over your home
 network, and reads its progress aloud. For that it needs the printer's
 address{' and its PrusaLink password' if v.get('needs_key') else ''}.
 The printer must be switched on and on the same network as this
@@ -430,7 +428,7 @@ computer.</p>
 <button class="primary" id="wizard-test">Test the connection and
 save</button>
 </form>
-<p>Printer not at hand right now? Skip this step: AccessSlice asks for
+<p>Printer not at hand right now? Skip this step: Orca-Accessible-Wrapper asks for
 the address at the first send, or under Control the printer.</p>
 {_wizard_button(number, 'skip', 'Skip this step for now', button_id='wizard-skip')}"""
     elif kind == "project":
@@ -441,7 +439,7 @@ the address at the first send, or under Control the printer.</p>
                 + (f" - for the printer {esc(printer)}" if printer else "")
                 + "</li>" for name, printer in found)
             found_html = (f"<h2>Found in the projects folder</h2>"
-                          f"<ul>{items}</ul><p>That is all AccessSlice "
+                          f"<ul>{items}</ul><p>That is all Orca-Accessible-Wrapper "
                           "needs. Go on to the last step.</p>")
         else:
             found_html = ("<h2>Found in the projects folder</h2><p>No "
@@ -458,7 +456,7 @@ the address at the first send, or under Control the printer.</p>
         checks = "".join(f"<li>{esc(line)}</li>"
                          for line in v.get("checks", []))
         action = f"""
-<h2>What AccessSlice found</h2>
+<h2>What Orca-Accessible-Wrapper found</h2>
 <ul>{checks}</ul>
 <p>Anything still missing can be finished later: Settings changes the
 folder and the slicer, Control the printer sets the printer's address,
@@ -481,196 +479,12 @@ of {total}.</p>
     return page(f"Setup wizard, step {number} of {total}", body, msg=msg)
 
 
-def coffee_dialog():
-    """The monthly buy-me-a-coffee pop-up (coffee.py has the rules).
-
-    Rendered open, so it is on the page even without script; app.js
-    reopens it as a modal dialog, which screen readers announce and
-    which holds the focus until it is answered. Escape counts as
-    "Not now" (app.js posts that form), so a dismissed pop-up does
-    not come back on the next visit to Home."""
-    return f"""
-<dialog open class="coffee" id="coffee-dialog"
-        aria-labelledby="coffee-heading" aria-describedby="coffee-text">
-<h2 id="coffee-heading">Buy me a coffee?</h2>
-<p id="coffee-text">AccessSlice is free and made by one person. If it
-helps you print, a coffee at buymeacoffee.com/accessible3d keeps it
-going. The button opens the page in your web browser.</p>
-<div class="actions">
-<form method="post" action="/coffee/open" class="inline-form"><button
-class="primary" id="coffee-open" autofocus>Buy me a coffee</button></form>
-<form method="post" action="/coffee/later" class="inline-form"
-id="coffee-later-form"><button id="coffee-later">Not now</button></form>
-</div>
-<p class="hint">AccessSlice asks about once a month, only when it
-opens on the home page.</p>
-</dialog>
-"""
-
-
-def usage_dialog():
-    """The one-time question about anonymous usage statistics
-    (online.py has the rules). A modal like the coffee pop-up; Escape
-    counts as "No, thank you" - nothing is sent unless the user says
-    yes."""
-    return """
-<dialog open class="coffee" id="usage-dialog"
-        aria-labelledby="usage-heading" aria-describedby="usage-text">
-<h2 id="usage-heading">Help improve AccessSlice?</h2>
-<p id="usage-text">May AccessSlice send its developer a short anonymous
-report once a week? It counts how AccessSlice is used - how many print
-jobs, slices and sends, the slicer and printer models, and how many
-problems came up - so the work goes where it helps most. It never
-sends file names, folders, printer serial numbers or anything about
-you. The Privacy page, on the Home page, shows exactly what is sent
-and changes your answer any time.</p>
-<div class="actions">
-<form method="post" action="/usage/answer" class="inline-form"><input
-type="hidden" name="answer" value="yes"><button class="primary"
-id="usage-yes" autofocus>Yes, send anonymous reports</button></form>
-<form method="post" action="/usage/answer" class="inline-form"
-id="usage-no-form"><input type="hidden" name="answer" value="no"><button
-id="usage-no">No, thank you</button></form>
-</div>
-</dialog>
-"""
-
-
-def update_notice(found, in_app=None, download=None):
-    """The Home page's "a newer version is out" section.
-    found: (version, url, notes) from online.update_available;
-    in_app: (version, sha256, notes) from updater.offer when the
-    installer can be downloaded and installed from here; download:
-    the snapshot of this run's download, if one was started."""
-    version, _url, notes = found
-    notes_html = f"<p>{esc(notes)}</p>" if notes else ""
-    browser = _button_form(
-        '/update/open',
-        f'Download AccessSlice {version} (opens your browser)',
-        cls='' if in_app else 'primary')
-    if in_app and download and download["version"] == version:
-        if download["status"] == "ready":
-            action = (f'<p>The new version is downloaded and checked.</p>'
-                      f'<p><a class="button primary" href="/update">'
-                      f'Install AccessSlice {esc(version)}</a></p>')
-        elif download["status"] == "downloading":
-            action = (f'<p><a class="button primary" href="/update">'
-                      f'Downloading - follow the progress</a></p>')
-        else:
-            action = (f'<p>The last download failed: '
-                      f'{esc(download["error"])}.</p>'
-                      + _button_form('/update/download',
-                                     'Try the download again',
-                                     cls='primary') + browser)
-    elif in_app:
-        action = (_button_form('/update/download',
-                               f'Download and install AccessSlice '
-                               f'{version}', cls='primary')
-                  + '<p class="hint">AccessSlice downloads the installer, '
-                  'checks it, and asks before installing. Or use the '
-                  'web page:</p>' + browser)
-    else:
-        action = browser
-    return f"""
-<section class="update-notice" aria-labelledby="update-heading">
-<h2 id="update-heading">AccessSlice {esc(version)} is available</h2>
-<p>You have version {esc(VERSION)}. Installing the new version keeps
-your settings.</p>
-{notes_html}
-{action}
-</section>
-"""
-
-
-def render_update(offer, download, unsaved=False, msg=None):
-    """The update page: the download's progress, then the question
-    "Install now?" (asked for by Edis 2026-12-05), or why it failed.
-    offer: (version, sha256, notes) or None; download: the snapshot of
-    this run's download or None; unsaved: an open project has staged
-    changes that installing would lose."""
-    if offer is None:
-        body = """
-<h1>No update to install</h1>
-<p>AccessSlice has no newer version to install from here right now.
-The Home page announces one when the daily update check finds it.</p>
-<p><a class="button" href="/">Back to Home</a></p>"""
-        return page("Update", body, msg=msg)
-    version = offer[0]
-    snap = download if download and download["version"] == version else None
-    if snap is None:
-        body = f"""
-<h1>Update to AccessSlice {esc(version)}</h1>
-<p>The download has not started yet.</p>
-{_button_form('/update/download', f'Download AccessSlice {version}', cls='primary')}
-<p><a class="button" href="/">Back to Home</a></p>"""
-        return page("Update", body, msg=msg)
-    if snap["status"] == "downloading":
-        body = f"""
-<h1>Downloading AccessSlice {esc(version)}</h1>
-<p>The installer comes from AccessSlice's official GitHub release.
-When it is complete, AccessSlice checks it and asks whether to install
-it now. You can keep working meanwhile and come back to this page from
-Home.</p>
-<p id="update-line" aria-live="polite">{esc(updater.progress_words(snap))}</p>
-<p><a class="button" href="/update">Check progress</a>
-<a class="button" href="/">Back to Home</a></p>"""
-        return page("Downloading the update", body, msg=msg)
-    if snap["status"] == "failed":
-        body = f"""
-<h1>The update could not be downloaded</h1>
-<p>{esc(snap['error'][:1].upper() + snap['error'][1:])}.</p>
-<p>Nothing was installed and AccessSlice is unchanged.</p>
-{_button_form('/update/download', 'Try the download again', cls='primary')}
-{_button_form('/update/open', f'Open the download page in your browser instead')}
-<p><a class="button" href="/">Back to Home</a></p>"""
-        return page("Update failed", body, msg=msg)
-    unsaved_html = ("<p><strong>An open project has changes that are not "
-                    "saved yet. Save them first (Save all changes), or "
-                    "they are lost when AccessSlice closes.</strong></p>"
-                    if unsaved else "")
-    body = f"""
-<h1 tabindex="-1" autofocus>AccessSlice {esc(version)} is downloaded -
-install it now?</h1>
-<p>The download is checked: its fingerprint matches the one published
-for version {esc(version)}.</p>
-<p>Installing closes AccessSlice. The installer shows a small progress
-window and asks no questions; when it is done, AccessSlice starts
-again by itself, with your settings and projects as they are. It
-takes about a minute.</p>
-{unsaved_html}
-<div class="actions">
-{_button_form('/update/install', 'Yes, install now', cls='primary')}
-<a class="button" href="/">Not now</a>
-</div>
-<p class="hint">"Not now" keeps the download: the Home page offers
-the install until you choose it.</p>"""
-    return page("Install the update?", body, msg=msg)
-
-
-def render_installing(version):
-    """The last page before AccessSlice closes for the installer."""
-    body = f"""
-<h1>Installing AccessSlice {esc(version)}</h1>
-<p>AccessSlice closes in a moment so the installer can replace it.
-The installer shows its progress in a small window. When it is done,
-AccessSlice starts again by itself.</p>
-<p>If AccessSlice has not come back after two minutes, start it from
-the Start menu.</p>"""
-    return page("Installing the update", body)
-
-
 def render_home(config, recents, msg=None, slicer_name="your slicer",
-                coffee=False, printer=False, control=False,
-                usage_question=False, update=None, in_app=None,
-                download=None):
+                printer=False, control=False):
     """Screen 2 - home. recents: list of (path, display_line);
-    coffee: show the monthly buy-me-a-coffee pop-up; printer: the active
+    printer: the active
     slicer's printer can be asked directly (the Printer status page
-    is offered, so a running print can be followed after a restart);
-    usage_question: ask the one-time usage-statistics question (never
-    together with the coffee pop-up); update: (version, url, notes)
-    of a newer AccessSlice to announce, or None; in_app and download:
-    see update_notice."""
+    is offered, so a running print can be followed after a restart)."""
     printer_html = (
         '<li><a href="/printer"><strong>Printer status</strong> What your '
         "printer is doing right now - progress and time left of a running "
@@ -695,7 +509,7 @@ def render_home(config, recents, msg=None, slicer_name="your slicer",
 
     body = f"""
 <div class="hero">
-<h1>AccessSlice</h1>
+<h1>Orca-Accessible-Wrapper</h1>
 <p>Your accessible slicer. Print jobs are created, edited and sliced
 right here; the slicer's own window is only needed for the final send
 to the printer.</p>
@@ -707,13 +521,10 @@ any time under <a href="/setup">Settings</a>.</p>
 <a class="button" href="/files">Open a project file</a>
 </div>
 </div>
-{update_notice(update, in_app, download) if update else ""}
-{coffee_dialog() if coffee else ""}
-{usage_dialog() if usage_question and not coffee else ""}
 {recent_html}
 <h2>More</h2>
 <ul class="link-cards">
-{printer_html}<li><a href="/tour"><strong>Help and tour</strong> How AccessSlice
+{printer_html}<li><a href="/tour"><strong>Help and tour</strong> How Orca-Accessible-Wrapper
 works and how to move around it - read it any time.</a></li>
 <li><a href="/setup"><strong>Settings</strong> Change your slicer,
 projects folder or slicer path at any time.</a></li>
@@ -721,97 +532,15 @@ projects folder or slicer path at any time.</a></li>
 a printer: the slicer, the printer's connection and a first
 project.</a></li>
 <li><a href="/diagnostics"><strong>Diagnostics</strong> What
-AccessSlice has been doing, for when something seems off.</a></li>
-<li><a href="/limits"><strong>What AccessSlice cannot edit</strong>
+Orca-Accessible-Wrapper has been doing, for when something seems off.</a></li>
+<li><a href="/limits"><strong>What Orca-Accessible-Wrapper cannot edit</strong>
 Honest limits and their workarounds.</a></li>
-<li><a href="/privacy"><strong>Privacy and updates</strong> What
-AccessSlice sends over the internet - the update check and the
-anonymous usage reports - and the switches for both.</a></li>
-{_button_form('/coffee/open', 'Support AccessSlice - buy me a coffee (opens your browser)') if not coffee else ''}
 </ul>
+<p class="hint">Version {esc(VERSION)}. Free software under the GNU
+General Public License, version 3, with no warranty. Based on
+AccessSlice by Edis Adilovic.</p>
 """
     return page("Home", body, msg=msg)
-
-
-def render_privacy(update_on, usage_on, usage_asked, payload, state,
-                   events, msg=None):
-    """The Privacy page: everything AccessSlice sends, and the two
-    switches. payload: the exact next usage report (shown when usage
-    statistics are on); state: online.json's contents; events: the
-    counted events with their plain descriptions."""
-    checked = (state.get("last_update_check") or "")[:16].replace("T", " ")
-    latest = (state.get("latest") or {}).get("version")
-    if update_on:
-        update_status = (
-            "<p>The update check is <strong>on</strong>. Once a day "
-            "AccessSlice asks accessible3d.io for the newest version, "
-            "sending only its own version number (" + esc(VERSION)
-            + "). A newer version is announced on the Home page; "
-            "nothing is downloaded or installed without you.</p>"
-            + (f"<p>Last checked: {esc(checked)}"
-               + (f". Newest version: {esc(latest)}." if latest else ".")
-               + "</p>" if checked else
-               "<p>Not checked yet.</p>")
-            + _button_form("/privacy/update-check", "Turn the update "
-                           "check off", hidden={"on": "no"}))
-    else:
-        update_status = (
-            "<p>The update check is <strong>off</strong>. AccessSlice "
-            "does not look for new versions; check "
-            "accessible3d.io/software/accessslice yourself now and "
-            "then.</p>"
-            + _button_form("/privacy/update-check", "Turn the update "
-                           "check on", hidden={"on": "yes"}))
-
-    event_items = "".join(f"<li>{esc(text)}</li>"
-                          for text in events.values())
-    if usage_on:
-        since = (state.get("period_start") or "")[:10]
-        sent = (state.get("last_report_sent") or "")[:10]
-        usage_status = (
-            "<p>Anonymous usage reports are <strong>on</strong>. Thank "
-            "you! Counting since " + esc(since) + "; a report is sent "
-            "about once a week"
-            + (f", the last one on {esc(sent)}" if sent else "") + ".</p>"
-            "<h3>Exactly what the next report contains</h3>"
-            '<pre class="diagnostics-log">'
-            + esc(json.dumps(payload, indent=2)) + "</pre>"
-            + _button_form("/privacy/usage", "Turn usage reports off and "
-                           "delete what was counted", hidden={"on": "no"}))
-    else:
-        usage_status = (
-            "<p>Anonymous usage reports are <strong>off</strong>"
-            + ("" if usage_asked else " - you have not been asked yet")
-            + ". Nothing about how you use AccessSlice is counted or "
-            "sent.</p>"
-            + _button_form("/privacy/usage", "Turn anonymous usage "
-                           "reports on", hidden={"on": "yes"}))
-
-    body = f"""
-<h1>Privacy and updates</h1>
-<p>AccessSlice works on your computer. Apart from talking to your
-printer and opening web pages you ask for, it only ever sends the two
-things on this page over the internet - and only to accessible3d.io,
-the home of AccessSlice.</p>
-<h2 id="tab-heading" tabindex="-1">The update check</h2>
-{update_status}
-<h2>Anonymous usage reports</h2>
-<p>When they are on, a report goes out about once a week with a
-random install number (it is not linked to you and changes if you
-turn the reports off and on again), the AccessSlice and Windows
-versions, the active slicer, the printer models used (a printer
-profile you named yourself is reported only as "custom profile") and
-these counts:</p>
-<ul>{event_items}</ul>
-{usage_status}
-<h2>Never sent</h2>
-<p>File names, folders, models, projects, printer serial numbers,
-printer addresses or passwords, anything you type, and your name or
-e-mail address. The website does not keep the internet address the
-reports come from.</p>
-<p><a href="/">Home</a></p>
-"""
-    return page("Privacy and updates", body, msg=msg)
 
 
 # ---------------------------------------------------------------- tour
@@ -854,13 +583,13 @@ TOUR_TABS = {
                "for the heights where a hidden pocket gets its roof."),
     "all": ("Every setting in the project, searchable by plain words or "
             "by the slicer's own key name - nothing is out of reach."),
-    "backups": ("Every earlier version AccessSlice saved, restorable with "
+    "backups": ("Every earlier version Orca-Accessible-Wrapper saved, restorable with "
                 "one button. Restoring is itself undoable."),
 }
 
 
 def render_tour(slicer_name="your slicer", first=False, msg=None):
-    """The guided tour: what AccessSlice is, how a job flows, how to
+    """The guided tour: what Orca-Accessible-Wrapper is, how a job flows, how to
     move around it with a screen reader, what every page and tab is
     for, and where to look when something is off. Shown once after
     setup (skippable) and reachable any time from Help and tour."""
@@ -869,7 +598,7 @@ def render_tour(slicer_name="your slicer", first=False, msg=None):
                "come back any time from the <strong>Help and tour</strong> "
                "link in the top navigation.</p>"
                + _button_form("/tour/done", "Skip the tour"))
-        bottom = _button_form("/tour/done", "Start using AccessSlice",
+        bottom = _button_form("/tour/done", "Start using Orca-Accessible-Wrapper",
                               cls="primary")
     else:
         top = ""
@@ -880,23 +609,23 @@ def render_tour(slicer_name="your slicer", first=False, msg=None):
         f"tab</a> (when a project is open).</p>"
         for tab_id, name in EDITOR_TABS)
     body = f"""
-<h1>Welcome to AccessSlice</h1>
+<h1>Welcome to Orca-Accessible-Wrapper</h1>
 {top}
-<h2 id="tour-what">What AccessSlice is</h2>
-<p>AccessSlice prepares 3D prints without the slicer's mouse-only
+<h2 id="tour-what">What Orca-Accessible-Wrapper is</h2>
+<p>Orca-Accessible-Wrapper prepares 3D prints without the slicer's mouse-only
 screens. A slicer project is a file full of plain text, so every
 setting in it - layer height, walls, infill, supports, filaments,
-where each object sits - can be read and changed as text. AccessSlice
+where each object sits - can be read and changed as text. Orca-Accessible-Wrapper
 shows all of that as ordinary web-style pages that screen readers
 read, slices the project with {esc(slicer_name)}'s own slicing engine,
 and sends the result to your printer. {esc(slicer_name)} must be
-installed; AccessSlice never replaces its engine, only its screens.</p>
+installed; Orca-Accessible-Wrapper never replaces its engine, only its screens.</p>
 
 <h2 id="tour-flow">How a print job flows</h2>
 <ol>
 <li><strong>Start a new print job</strong> from the home page: choose
 the printer and give the path of your model file (an STL, 3MF or
-similar). AccessSlice builds the project itself. Or <strong>Open a
+similar). Orca-Accessible-Wrapper builds the project itself. Or <strong>Open a
 project file</strong> you saved earlier.</li>
 <li><strong>Edit</strong> on the tabs - quality, strength, supports,
 adhesion, filaments, placement, everything. Changes are staged first
@@ -909,7 +638,7 @@ away.</li>
 <li><strong>Send</strong>: straight to the printer over your own
 network where the printer supports it, or to a USB drive with one
 button, or hand the project to {esc(slicer_name)} and press its own
-send shortcut - AccessSlice tells you which keys at that moment.</li>
+send shortcut - Orca-Accessible-Wrapper tells you which keys at that moment.</li>
 <li><strong>Print</strong>. When a printer is reached over the
 network, the Printer page reads progress aloud every half minute and
 announces the end.</li>
@@ -918,7 +647,7 @@ announces the end.</li>
 <h2 id="tour-navigation">Moving around with a screen reader</h2>
 <ul>
 <li><strong>Landmarks.</strong> Every page has a banner (the app name
-and the top navigation, a landmark named "AccessSlice"), and a main
+and the top navigation, a landmark named "Orca-Accessible-Wrapper"), and a main
 region. Editor pages add a second navigation named "Project sections"
 - the tabs. The landmark key jumps between them.</li>
 <li><strong>Headings.</strong> Each page has one level-1 heading; the
@@ -936,7 +665,7 @@ slicer stores them ("0.2", "15%"), so nothing is reformatted behind
 your back.</li>
 <li><strong>Questions.</strong> When the slicer would have asked you
 something in a dialog (a 100% infill choice, millimetres or percent),
-AccessSlice asks the same question as a page with Yes and No.</li>
+Orca-Accessible-Wrapper asks the same question as a page with Yes and No.</li>
 <li><strong>Pictures.</strong> The 3D view and the sliced preview are
 mirrors for sighted users. Every fact in them is also in words on the
 same page, and nothing inside a picture can take the focus.</li>
@@ -952,7 +681,7 @@ the links below.</li>
 <li><strong>Start a new print job</strong> - printer choice and the
 model file, then straight into the editor.</li>
 <li><strong>Open a project file</strong> - the projects folder
-AccessSlice watches, newest first, plus any path you type.</li>
+Orca-Accessible-Wrapper watches, newest first, plus any path you type.</li>
 <li><strong>Settings</strong> - which slicer, which projects folder,
 where the slicer program is. Nothing here is set in stone.</li>
 <li><strong>Setup wizard</strong> - step by step for a printer: the
@@ -962,10 +691,10 @@ each new printer.</li>
 bar: the warnings, Slice now, the report, the send buttons.</li>
 <li><strong>Printer</strong> - progress of a running print reached over
 the network.</li>
-<li><strong>Diagnostics</strong> - a dated log of what AccessSlice did,
+<li><strong>Diagnostics</strong> - a dated log of what Orca-Accessible-Wrapper did,
 with the technical details of any error, ready to paste into a bug
 report.</li>
-<li><strong>What AccessSlice cannot edit</strong> - the honest limits
+<li><strong>What Orca-Accessible-Wrapper cannot edit</strong> - the honest limits
 (painted supports and seams, the slicer's own previews) and the
 workaround for each.</li>
 </ul>
@@ -986,24 +715,24 @@ untouched.</p>
 <h2 id="tour-safety">What keeps your files safe</h2>
 <ul>
 <li>Every save keeps a backup; the last ten are on the Backups tab.</li>
-<li>Every saved file is verified before AccessSlice reports success;
+<li>Every saved file is verified before Orca-Accessible-Wrapper reports success;
 a failed verification restores the original byte for byte.</li>
-<li>If the file changes on disk behind AccessSlice's back (the slicer
+<li>If the file changes on disk behind Orca-Accessible-Wrapper's back (the slicer
 saved it), saving pauses and a reload button appears.</li>
-<li>Nothing leaves your computer. AccessSlice talks only to itself
+<li>Nothing leaves your computer. Orca-Accessible-Wrapper talks only to itself
 and, when you press send, to your own printer.</li>
 </ul>
 
 <h2 id="tour-trouble">When something seems off</h2>
 <p>Open <strong>Diagnostics</strong> from the top navigation. It lists
-what AccessSlice did, in order, and the details of any unexpected
+what Orca-Accessible-Wrapper did, in order, and the details of any unexpected
 error - your file is never changed by an error. When reporting a
 problem, say what you pressed, what you heard, what you expected, and
 paste the end of that log.</p>
 
 <h2 id="tour-again">Reading this again</h2>
 <p><strong>Help and tour</strong> in the top navigation brings this page
-back at any time, from anywhere in AccessSlice. The setup wizard runs
+back at any time, from anywhere in Orca-Accessible-Wrapper. The setup wizard runs
 again from here too: <a href="/welcome">Run the setup wizard</a>.</p>
 {bottom}
 """
@@ -1051,7 +780,7 @@ def render_start(slicer_name, known, current_printer, matches=None,
   {radios}
   {results}
 </fieldset>
-<p class="help">AccessSlice sets {esc(slicer_name)} to this printer
+<p class="help">Orca-Accessible-Wrapper sets {esc(slicer_name)} to this printer
 before opening it: the machine, the print profile and filament presets
 (switched to that printer's versions), and the Device page's selected
 printer, so the saved project starts out right. Keep the current one
@@ -1082,7 +811,7 @@ short list for next time.</p>
     if model_file_available:
         model_file_html = f"""
 <h2>Start from a model file</h2>
-<p>Give AccessSlice your model (an STL, STEP or OBJ file) and it
+<p>Give Orca-Accessible-Wrapper your model (an STL, STEP or OBJ file) and it
 creates the project itself - no slicer window, nothing to import by
 hand. The new project opens right here, built on the settings of your
 newest saved project for that printer.</p>
@@ -1094,7 +823,7 @@ newest saved project for that printer.</p>
 <button class="primary" formaction="/new-job" id="btn-new-job">Create
 the project and open it</button>
 <h2>Or create the project in {esc(slicer_name)}</h2>
-<p>The first job for a brand-new printer starts this way (AccessSlice
+<p>The first job for a brand-new printer starts this way (Orca-Accessible-Wrapper
 needs one saved project to build on), and it also covers model formats
 the engine cannot import. What happens:</p>"""
     else:
@@ -1113,7 +842,7 @@ here. What happens:</p>"""
 <ol>
   <li>{esc(slicer_name)} starts. It can take a while to appear,
       depending on your computer - check with <kbd>Alt+Tab</kbd> now and
-      then until its window is there. AccessSlice keeps watching the
+      then until its window is there. Orca-Accessible-Wrapper keeps watching the
       whole time, so there is no hurry.</li>
   <li>In the slicer, press <kbd>{esc(_shortcut(texts, 'import'))}</kbd>
       and choose your model file
@@ -1121,15 +850,15 @@ here. What happens:</p>"""
       dialog and works with your screen reader.</li>
   <li>Press <kbd>{esc(_shortcut(texts, 'save_project_as'))}</kbd>
       (Save project as) and save the
-      project into your AccessSlice
+      project into your Orca-Accessible-Wrapper
       projects folder. Also an ordinary dialog.</li>
-  <li>The moment the file is saved, AccessSlice notices it and asks
+  <li>The moment the file is saved, Orca-Accessible-Wrapper notices it and asks
       whether to open it - nothing opens without your say-so. Everything
       else happens here. You can then simply close {esc(slicer_name)} -
-      AccessSlice reopens it for you at slicing time, with this project
+      Orca-Accessible-Wrapper reopens it for you at slicing time, with this project
       loaded.</li>
 </ol>
-<p><strong>Do not slice yet.</strong> Settings are chosen in AccessSlice
+<p><strong>Do not slice yet.</strong> Settings are chosen in Orca-Accessible-Wrapper
 first; slicing comes at the end.</p>
 <button id="btn-open-slicer-start">OK, open the slicer</button>
 </form>
@@ -1145,7 +874,7 @@ def render_waiting(projects_dir, msg=None, texts=None):
 <h1>Waiting for your saved project</h1>
 <p>The slicer is starting - this can take a while depending on your
 computer. Check with <kbd>Alt+Tab</kbd> until its window appears; there
-is no hurry, AccessSlice keeps watching. Then, in the slicer:</p>
+is no hurry, Orca-Accessible-Wrapper keeps watching. Then, in the slicer:</p>
 <ol>
   <li>Press <kbd>{esc(_shortcut(texts, 'import'))}</kbd> and choose
       your model.</li>
@@ -1154,7 +883,7 @@ is no hurry, AccessSlice keeps watching. Then, in the slicer:</p>
       project into:
       <strong>{esc(projects_dir)}</strong></li>
 </ol>
-<p>After the save you can close the slicer if you like - AccessSlice
+<p>After the save you can close the slicer if you like - Orca-Accessible-Wrapper
 opens it again for you at slicing time, with this project loaded.</p>
 <p id="watch-line" aria-live="polite">Watching the projects folder.
 Nothing saved yet.</p>
@@ -1213,20 +942,20 @@ def render_diagnostics(entries_text, log_path, msg=None):
         log_html = ("<p>The log is empty - nothing noteworthy has "
                     "happened yet.</p>")
     if step_mesh.load_kernel() is not None:
-        step_line = ("STEP files: AccessSlice can read them (it turns "
+        step_line = ("STEP files: Orca-Accessible-Wrapper can read them (it turns "
                      "them into a mesh before the slicer's engine "
                      "builds the project).")
     else:
         step_line = ("STEP files: the part that reads them is missing "
-                     "from this installation - reinstall AccessSlice.")
+                     "from this installation - reinstall Orca-Accessible-Wrapper.")
     body = f"""
 <h1>Diagnostics</h1>
-<p>A dated record of what AccessSlice has done: projects opened, saves,
+<p>A dated record of what Orca-Accessible-Wrapper has done: projects opened, saves,
 printer switches, and any problems - including the technical details of
 unexpected errors, ready to paste into a bug report. Newest entries are
 at the bottom.</p>
 <p>The log lives at: {esc(log_path)}</p>
-<p>AccessSlice version {esc(VERSION)}.</p>
+<p>Orca-Accessible-Wrapper version {esc(VERSION)}.</p>
 <p>{esc(step_line)}</p>
 <h2 id="tab-heading" tabindex="-1">Recent entries</h2>
 {log_html}
@@ -1282,7 +1011,7 @@ def _stale_html(session, active_tab):
     """The changed-on-disk warning, on every editor page while it holds.
 
     Shown when something else (usually Bambu Studio) rewrote the 3MF
-    after AccessSlice read it. Saving and restoring refuse on their own
+    after Orca-Accessible-Wrapper read it. Saving and restoring refuse on their own
     while stale; this banner explains why and offers the way forward.
     The reload lands back on the same tab.
     """
@@ -1295,7 +1024,7 @@ def _stale_html(session, active_tab):
     outside = getattr(session, "slicer_name", "the slicer")
     return (
         '<div class="unsaved-note"><p>Warning: the project file was '
-        f"changed outside AccessSlice - probably saved from "
+        f"changed outside Orca-Accessible-Wrapper - probably saved from "
         f"{esc(outside)}. The values shown here are the older "
         "version, and saving is paused so the newer file cannot be "
         f"overwritten by accident.{esc(dropped)}</p>"
@@ -1815,21 +1544,21 @@ each change, and what the waste is used for.</p>
 
 
 def render_limits_page(slicer_name="the slicer", texts=None):
-    """The honest-limits page: what AccessSlice cannot edit, and the way
+    """The honest-limits page: what Orca-Accessible-Wrapper cannot edit, and the way
     around each limit. Linked from Home; needs no open project. The
     sections are the backend's - which data is not text is a per-slicer
     fact."""
     if texts is not None and hasattr(texts, "limits_body_html"):
         sections = texts.limits_body_html(esc(slicer_name))
     else:
-        sections = ("<p>AccessSlice works on the text inside a saved "
+        sections = ("<p>Orca-Accessible-Wrapper works on the text inside a saved "
                     "project file; anything the slicer does not store "
                     "as text cannot be edited here.</p>")
-    body = ("<h1>What AccessSlice cannot edit - and what to do "
+    body = ("<h1>What Orca-Accessible-Wrapper cannot edit - and what to do "
             "instead</h1>"
             + sections
             + '\n<p><a href="/">Back to Home</a></p>\n')
-    return page("What AccessSlice cannot edit", body)
+    return page("What Orca-Accessible-Wrapper cannot edit", body)
 
 
 def _preset_select(field_id, label_text, current, options, hint=None):
@@ -2578,7 +2307,7 @@ def render_object_page(session, objectid, q="", msg=None):
     body = f"""
 <h1>Object settings - {esc(o['name'])}</h1>
 <p>Overrides set here apply to {esc(o['name'])} ONLY; every other
-object keeps the project settings. This is AccessSlice's accessible
+object keeps the project settings. This is Orca-Accessible-Wrapper's accessible
 version of the slicer's per-object settings panel. Changes stage like
 everything else - review and save when ready.</p>
 <h2 id="tab-heading" tabindex="-1">Overrides</h2>
@@ -3090,7 +2819,7 @@ def render_send(session, slicer_name, blocked_by_pending, msg=None,
                 texts=None, warnings=None):
     """Screen 5 - slice and send (or refuse politely with unsaved changes).
 
-    Since Phase II the primary path slices right here: AccessSlice runs
+    Since Phase II the primary path slices right here: Orca-Accessible-Wrapper runs
     the slicer's engine invisibly and reads the result back in words.
     Opening the slicer's own window remains as the second path.
 
@@ -3138,8 +2867,8 @@ file yet. Save them first, then slice.</p>
 file.</p>
 {_preflight_html(warnings)}
 {_empty_plates_html(session, "/project/send")}
-<h2>Slice here in AccessSlice</h2>
-<p>AccessSlice runs {esc(slicer_name)}'s slicing engine invisibly and
+<h2>Slice here in Orca-Accessible-Wrapper</h2>
+<p>Orca-Accessible-Wrapper runs {esc(slicer_name)}'s slicing engine invisibly and
 reads the result back to you in words: print time, filament use,
 warnings - plus a printable file, ready to send.</p>
 <form method="post" action="/project/slice">
@@ -3176,7 +2905,7 @@ def _preflight_html(warnings):
         items = "".join(f"<li>{esc(w['text'])}</li>" for w in warnings)
         found = f'<ul class="warnings">{items}</ul>'
     return f"""<h2>Warnings before slicing</h2>
-<p>Checked by AccessSlice from your settings and the objects' real
+<p>Checked by Orca-Accessible-Wrapper from your settings and the objects' real
 shapes, before any slicing time is spent. A warning never stops you -
 you decide.</p>
 {found}"""
@@ -3220,7 +2949,7 @@ def render_building(job, msg=None):
     """
     body = f"""
 <h1>Building the project</h1>
-<p>AccessSlice is building a project from {esc(job.model_name)} with
+<p>Orca-Accessible-Wrapper is building a project from {esc(job.model_name)} with
 the slicer's own engine, invisibly. A small model takes seconds; a very
 detailed one can take ten minutes or more. This page announces progress
 by itself and opens the project when it is built.</p>
@@ -3372,7 +3101,7 @@ page</a>.</p>
         lan_html = f"""
 <h3>Straight to the printer - no slicer window</h3>
 {('<p class="unsaved-note"><strong>' + esc(lan['warning']) + '</strong></p>') if lan.get('warning') else ''}
-<p>AccessSlice uploads the sliced job to the printer over your own
+<p>Orca-Accessible-Wrapper uploads the sliced job to the printer over your own
 network and starts it. First the same safety check the slicer's
 dialog makes: check with your hands that the build plate is EMPTY -
 a leftover print on the plate can wreck the printer.</p>
@@ -3415,7 +3144,7 @@ a leftover print on the plate can wreck the printer.</p>
                 else "The file is complete and printable as it is.")
     usb_html = f"""
 <h3>{'Or copy' if lan is not None else 'Copy'} it to a USB drive</h3>
-<p>AccessSlice copies the printable file to the drive you choose and
+<p>Orca-Accessible-Wrapper copies the printable file to the drive you choose and
 checks the copy. {usb_note}</p>
 <form method="post" action="/project/copy-usb">
   {drives_html}
@@ -3549,7 +3278,7 @@ editing</a></p>"""
     if entry["status"] == "working":
         body = f"""
 <h1>Preparing the sliced preview</h1>
-<p>AccessSlice is reading the G-code of {esc(sliced_name)} (plate
+<p>Orca-Accessible-Wrapper is reading the G-code of {esc(sliced_name)} (plate
 {esc(plate)}) to count its layers and see where every move goes. A
 small print takes a few seconds; this page refreshes itself and shows
 the facts as soon as they are ready.</p>
@@ -3737,7 +3466,7 @@ def render_handoff(session, slicer_name, when, second_window=False,
         if device.get("state") == "switched":
             device_note = ("<p>" + text_or(
                 "device_switched_html",
-                f"Before {name} opened, AccessSlice switched its "
+                f"Before {name} opened, Orca-Accessible-Wrapper switched its "
                 f"printer to the {printer}.", printer) + "</p>")
         else:
             device_note = ('<p class="unsaved-note">' + text_or(
@@ -3800,7 +3529,7 @@ def render_send_device_question(session, slicer_name, printer, other,
         on_now = f"the {esc(other)}" if other else "another printer"
         explain = (f"<p>This project is for the {esc(printer)}, but "
                    f"{name} is already open with {on_now} selected. "
-                   f"AccessSlice can only change that while {name} is "
+                   f"Orca-Accessible-Wrapper can only change that while {name} is "
                    f"closed. Close {name} first (<kbd>Alt+Tab</kbd> to "
                    "its window, then <kbd>Alt+F4</kbd>), then press the "
                    "first button.</p>")
@@ -3825,7 +3554,7 @@ def render_send_device_question(session, slicer_name, printer, other,
 
 # ------------------------------------------------- printer control
 #
-# The Prusa Accessible Control program's window as AccessSlice pages
+# The Prusa Accessible Control program's window as Orca-Accessible-Wrapper pages
 # (2026-09-12): every action is a form button, every number a
 # labelled field, the running command's events a list the page
 # polls (app.js, /api/control) and reads into a live region.
@@ -3954,7 +3683,7 @@ aloud.{knob}</p>
         job_html = f"<h3>{esc(head)}</h3>{watch}{_events_html(snapshot)}"
     else:
         job_html = ('<p class="hint">No command has been sent since '
-                    "AccessSlice started.</p>")
+                    "Orca-Accessible-Wrapper started.</p>")
 
     preset_options = "".join(
         f'<option value="{esc(p)}">{esc(p)}</option>' for p in presets)
@@ -4153,7 +3882,7 @@ value="farther">Nozzle farther from the bed</button></div>
 </form>"""
         home_form = "" if "home" not in features else """
 <form method="post" action="/printer/control/home" class="inline-form block">
-<p class="hint">Before a home, AccessSlice lifts the nozzle to 5 mm
+<p class="hint">Before a home, Orca-Accessible-Wrapper lifts the nozzle to 5 mm
 when it is lower, because the printer homes X and Y before Z and a
 nozzle resting on the plate would be dragged across it. The tick is
 only needed when the head height cannot be read (after a power-up):
@@ -4169,7 +3898,7 @@ all axes</button><button name="axes" value="XY">Home X and Y</button>
 <p>Relative moves by the step below. Z is the gap between the nozzle
 and the plate: "Z down" makes it smaller (on a printer whose bed
 moves, the bed comes UP toward the nozzle), "Z up" makes it larger.
-AccessSlice reads the head position before every move and refuses,
+Orca-Accessible-Wrapper reads the head position before every move and refuses,
 in words, any move that would end below the plate (Z 0) or go
 sideways with the nozzle lower than 1 mm - the printer itself allows
 worse. To reach the nozzle by hand, move Z up by a large step, 100
@@ -4285,7 +4014,7 @@ or more: the bed goes down.</p>
             "Each command is sent as a tiny job file, so it takes a few "
             "seconds and needs an idle printer; the page follows it and "
             "says when it is done. If the printer asks a question on its "
-            "screen, press the knob on the printer - AccessSlice cannot "
+            "screen, press the knob on the printer - Orca-Accessible-Wrapper cannot "
             "answer it for you.")
     body = f"""
 <h1>Control the printer</h1>

@@ -4,7 +4,7 @@ nozzle map (H2C and other two-nozzle printers).
 Found 2026-12-07 (docs/log.md): Bambu Studio 2.9.2's command line
 crashes while loading any project whose plate has filament_map_mode
 Manual - a user's phone case that sliced fine in Studio's window, and
-the test Benchy once switched to Manual. AccessSlice's own Filaments
+the test Benchy once switched to Manual. Orca-Accessible-Wrapper's own Filaments
 tab writes Manual when a nozzle is chosen. Given the map as
 --filament-map-mode Manual --filament-map ..., the command line slices
 and follows it, so the slice job passes the plate's map that way.

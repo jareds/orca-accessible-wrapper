@@ -127,7 +127,7 @@ class PrusaProjectSession(ProjectSession):
             notes.append(
                 "Project note: " + ", ".join(multi)
                 + (" is" if len(multi) == 1 else " are")
-                + " printed as several copies (instances); AccessSlice "
+                + " printed as several copies (instances); Orca-Accessible-Wrapper "
                 "reads and moves the first copy only.")
         if not self.settings.get("printer_settings_id"):
             notes.append(

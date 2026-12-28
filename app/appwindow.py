@@ -1,26 +1,23 @@
-"""appwindow.py - AccessSlice as a normal program window.
+"""appwindow.py - Orca-Accessible-Wrapper as a normal program window.
 
-The installed AccessSlice is not a browser tab: it is its own window,
-titled AccessSlice, drawn by the Edge WebView2 runtime that Windows 11
+The installed Orca-Accessible-Wrapper is not a browser tab: it is its own window,
+titled Orca-Accessible-Wrapper, drawn by the Edge WebView2 runtime that Windows 11
 ships (pywebview opens it). Screen readers read WebView2 exactly as
 they read Edge, so everything the page promises holds inside the
 window too. This module does three things and nothing else:
 
-1. starts the local server on 127.0.0.1, and beside it the background
-   thread of online.py (the daily update check and, only when the
-   user said yes, the weekly anonymous usage report - the only things
-   AccessSlice sends over the internet on its own),
+1. starts the local server on 127.0.0.1,
 2. opens the window on it and waits until the user closes the window,
 3. stops the server - nothing keeps running behind a closed window.
 
 If the window cannot open at all (the WebView2 runtime missing, which
 the installer checks for, or pywebview absent in a developer's
-Python), AccessSlice falls back to the default browser and shows a
+Python), Orca-Accessible-Wrapper falls back to the default browser and shows a
 plain message box that keeps the program alive until the user
 presses OK. The reason is written to the diagnostics log.
 
-The development entry point (accessslice.py, browser tab, console)
-is unchanged; accessslice_window.py is the entry point the packaged
+The development entry point (orca_accessible_wrapper.py, browser tab, console)
+is unchanged; orca_accessible_wrapper_window.py is the entry point the packaged
 program runs.
 """
 
@@ -32,13 +29,11 @@ import threading
 import webbrowser
 
 import diagnostics
-import online
 import server
 import servermode
-import updater
 from version import VERSION
 
-WINDOW_TITLE = "AccessSlice"
+WINDOW_TITLE = "Orca-Accessible-Wrapper"
 
 # A fixed home port so the address is predictable, with fallbacks in case
 # something else on this machine happens to use it.
@@ -61,17 +56,15 @@ def pick_port(ports=PREFERRED_PORTS):
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 return port
     raise NoFreePort(
-        "AccessSlice could not find a free port. Is it already running?")
+        "Orca-Accessible-Wrapper could not find a free port. Is it already running?")
 
 
 def start_server(port):
     """The server running on its own thread; returns it for shutdown()."""
     httpd = server.make_server(port)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True,
-                              name="accessslice-server")
+                              name="orca-accessible-wrapper-server")
     thread.start()
-    online.start_background()  # does nothing when offline (tests)
-    updater.clean_old()        # installers of versions now installed
     return httpd
 
 
@@ -97,20 +90,6 @@ def open_window(url):
     webview.start(private_mode=False)
 
 
-def close_for_update():
-    """Close AccessSlice so the installer can replace its files: the
-    window first (run() then stops the server as on any close), and
-    the process for certain a few seconds later - the browser
-    fallback's message box would otherwise keep it alive."""
-    try:
-        import webview
-        for window in list(webview.windows):
-            window.destroy()
-    except Exception as e:  # noqa: BLE001 - the exit below still runs
-        diagnostics.log(f"Closing the window for the update: {e}")
-    threading.Timer(3.0, lambda: os._exit(0)).start()
-
-
 def message_box(text, title=WINDOW_TITLE):
     """A native, screen-reader-readable OK box; blocks until pressed."""
     try:
@@ -119,7 +98,7 @@ def message_box(text, title=WINDOW_TITLE):
         # Not Windows (a developer elsewhere): print instead and wait.
         print(text)
         try:
-            input("Press Enter to close AccessSlice. ")
+            input("Press Enter to close Orca-Accessible-Wrapper. ")
         except EOFError:
             pass
 
@@ -130,11 +109,11 @@ def browser_fallback(url, reason):
                     f"opened the browser on {url} instead")
     webbrowser.open(url)
     message_box(
-        "AccessSlice could not open its own window on this computer, "
+        "Orca-Accessible-Wrapper could not open its own window on this computer, "
         "so it has opened in your web browser instead.\n\n"
         f"If the browser did not open, go to {url}\n\n"
         "Keep this message open while you work. Press OK when you are "
-        "finished with AccessSlice to close it.\n\n"
+        "finished with Orca-Accessible-Wrapper to close it.\n\n"
         f"Reason: {reason}")
 
 
@@ -148,9 +127,7 @@ def run(open_window_fn=open_window, fallback_fn=browser_fallback,
         return 1
     url = f"http://127.0.0.1:{port}/"
     httpd = start_server(port)
-    updater.set_quit(close_for_update)
-    diagnostics.log(f"AccessSlice {VERSION} started as a window on {url}")
-    online.count("app_starts")
+    diagnostics.log(f"Orca-Accessible-Wrapper {VERSION} started as a window on {url}")
     try:
         try:
             open_window_fn(url)
@@ -158,19 +135,19 @@ def run(open_window_fn=open_window, fallback_fn=browser_fallback,
             fallback_fn(url, f"{type(e).__name__}: {e}")
     finally:
         stop_server(httpd)
-        diagnostics.log("AccessSlice window closed; server stopped")
+        diagnostics.log("Orca-Accessible-Wrapper window closed; server stopped")
     return 0
 
 
 def serve_only(port):
     """Run the server with no window until the process is ended.
 
-    Used by the packaged-program tests, which start AccessSlice.exe
+    Used by the packaged-program tests, which start Orca-Accessible-Wrapper.exe
     with --serve PORT and talk to it over HTTP - so the very bundle
     that ships is what the suite exercises.
     """
     httpd = start_server(port)
-    diagnostics.log(f"AccessSlice {VERSION} serving without a window "
+    diagnostics.log(f"Orca-Accessible-Wrapper {VERSION} serving without a window "
                     f"on port {port}")
     try:
         threading.Event().wait()
@@ -191,7 +168,7 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001 - a windowed program has no console
         diagnostics.log_exception("starting the app window", e)
         message_box(
-            "AccessSlice could not start.\n\n"
+            "Orca-Accessible-Wrapper could not start.\n\n"
             f"{type(e).__name__}: {e}\n\n"
             "The details are in the diagnostics log:\n"
             f"{diagnostics.log_path()}")

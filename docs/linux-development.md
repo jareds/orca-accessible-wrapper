@@ -13,17 +13,20 @@ OrcaSlicer 2.5.4 into `.tools/orca/` (about 200 MB to download).
 Both folders are git-ignored. The Settings page finds that OrcaSlicer
 by itself. Slicing needs no display.
 
+Settings and the diagnostics log are in
+`~/.config/orca-accessible-wrapper/`.
+
 ## Using it from another machine
 
     mise run serve
 
-runs AccessSlice as a server without opening a browser, listening on
+runs Orca-Accessible-Wrapper as a server without opening a browser, listening on
 port 8462 on every network the machine is on, and prints the addresses
 to open. Options go after the task name, for example
-`mise run serve --port 9000`. `python app/accessslice.py --server`
+`mise run serve --port 9000`. `python app/orca_accessible_wrapper.py --server`
 without `--host` listens on the machine itself only.
 
-- Files stay on the machine running AccessSlice: type paths as they
+- Files stay on the machine running Orca-Accessible-Wrapper: type paths as they
   are there. There are no Browse buttons in this mode.
 - There is no password and no encryption. Anyone who can reach the port
   can use every page, including the setting for which program runs as

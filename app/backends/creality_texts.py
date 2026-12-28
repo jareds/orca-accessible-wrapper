@@ -7,8 +7,8 @@ Open Project Ctrl+O, Save Project Ctrl+S, Save Project as
 Ctrl+Shift+S (same save-as key as Bambu Studio); Ctrl+I imports a
 model (Creality's quick-start guide). SLICE AND SEND HAVE NO
 KEYBOARD SHORTCUTS - they are the two buttons in the window's bottom
-right corner ("Slice plate" and "Send print"). An AccessSlice-saved
-project opens cleanly, and an AccessSlice-sliced .gcode.3mf opens as
+right corner ("Slice plate" and "Send print"). An Orca-Accessible-Wrapper-saved
+project opens cleanly, and an Orca-Accessible-Wrapper-sliced .gcode.3mf opens as
 a project with the model on the plate.
 
 Whether "Send print" works on an opened sliced file without a
@@ -82,9 +82,9 @@ def second_window_html(name):
 
 def limits_body_html(name):
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
+<p>Orca-Accessible-Wrapper works on the text inside a saved project file. A few
 things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
+tool - Orca-Accessible-Wrapper included - can edit them. This page lists them
 honestly, each with its practical workaround.</p>
 
 <h2>Painted-on supports and seams</h2>
@@ -103,11 +103,11 @@ happens here, including slicing.</p>
 
 <h2>Which plate gets sliced</h2>
 <p>A multi-plate project does not record a chosen plate in the file;
-the plate is picked at slicing time. AccessSlice states this on the
+the plate is picked at slicing time. Orca-Accessible-Wrapper states this on the
 send page so it is never a surprise.</p>
 
 <h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it
+<p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it
 does not sculpt or repair meshes. Model fixing belongs in the design
 tool that made the model.</p>
 """

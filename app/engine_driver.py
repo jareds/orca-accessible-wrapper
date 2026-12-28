@@ -1,6 +1,6 @@
 """engine_driver.py - runs the slicer's engine headless (Bambu for now).
 
-This is what turns AccessSlice from a companion into a slicer: the
+This is what turns Orca-Accessible-Wrapper from a companion into a slicer: the
 user presses "Slice now", the slicer's own CLI does the work
 invisibly, and the result comes back as a plain-language report.
 

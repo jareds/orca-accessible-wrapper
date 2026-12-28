@@ -30,7 +30,7 @@ def get_backend(slicer_id):
         names = " and ".join(_BACKENDS[i].display_name
                              for i in sorted(_BACKENDS))
         raise BackendError(
-            f"AccessSlice has no support for the slicer '{slicer_id}' "
+            f"Orca-Accessible-Wrapper has no support for the slicer '{slicer_id}' "
             f"yet. Only {names} are supported so far - pick one on "
             "the Settings page.")
     return backend

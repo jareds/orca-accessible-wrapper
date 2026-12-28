@@ -11,7 +11,7 @@ hermetically (stub installs with mini libraries under a sandbox
 - the preset library over installed vendors (Orca: the config's
   system folder decides; Anycubic: the shipped vendor), user presets,
   inheritance, scopes,
-- the committed specimens (built by AccessSlice from each slicer's
+- the committed specimens (built by Orca-Accessible-Wrapper from each slicer's
   presets) opening cleanly with the right stamp and no notes,
 - the project builder: default profiles by both naming conventions,
   the fake CLI export, objects set down on the plate, verification,

@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 import support  # noqa: F401  (sandboxes APPDATA before app imports)
-import accessslice
+import orca_accessible_wrapper
 import appwindow
 import config_store
 import filedialog
@@ -123,7 +123,7 @@ class TestCommandLine(unittest.TestCase):
     def test_both_entry_points_start_the_server(self):
         argv = ["--server", "--host", "0.0.0.0", "--port", "9000",
                 "--allow-host", "a.example", "--allow-host", "b.example"]
-        for main in (accessslice.main, appwindow.main):
+        for main in (orca_accessible_wrapper.main, appwindow.main):
             with mock.patch.object(servermode, "run", return_value=0) as run:
                 self.assertEqual(main(argv), 0)
             run.assert_called_once_with("0.0.0.0", 9000,

@@ -111,7 +111,7 @@ class BuilderTests(unittest.TestCase):
 
     def test_job_text_has_the_header_and_the_name_on_screen(self):
         text = pc.job_text("Beep", pc.beep())
-        self.assertTrue(text.startswith("; AccessSlice command job\n"))
+        self.assertTrue(text.startswith("; Orca-Accessible-Wrapper command job\n"))
         self.assertIn('M862.3 P "COREONE"', text)
         self.assertIn("M117 Beep\n", text)
         self.assertTrue(text.endswith("M300 S1000 P300\n"))
@@ -262,7 +262,7 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(self.wait(job))
         self.assertEqual(job.result, "finished", job.events)
         self.assertEqual(self.printer.beeps, before + 1)
-        self.assertNotIn("usb/accessslice/beep.gcode", self.printer.files)
+        self.assertNotIn("usb/orca-accessible-wrapper/beep.gcode", self.printer.files)
         kinds = [e["kind"] for e in job.events]
         self.assertEqual(kinds[:2], ["started", "uploaded"])
         self.assertIn("cleaned", kinds)
@@ -350,11 +350,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(job.result, "failed", job.events)
         self.assertIn("gave up waiting", job.events[-2]["message"]
                       + job.events[-1]["message"])
-        self.assertIn("usb/accessslice/load_filament.gcode",
+        self.assertIn("usb/orca-accessible-wrapper/load_filament.gcode",
                       self.printer.files)
         self.printer.press_knob()
         self.assertTrue(self.printer.wait_for_state("FINISHED"))
-        self.printer.delete("accessslice/load_filament.gcode")
+        self.printer.delete("orca-accessible-wrapper/load_filament.gcode")
 
     def test_a_move_changes_the_position(self):
         job = self.run_job("Move X", pc.move_relative("X", 10))

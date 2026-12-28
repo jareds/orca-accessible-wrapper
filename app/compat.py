@@ -1,6 +1,6 @@
-"""compat.py - which Bambu Studio versions AccessSlice is verified for.
+"""compat.py - which Bambu Studio versions Orca-Accessible-Wrapper is verified for.
 
-AccessSlice's knowledge of Studio's file formats was reverse-engineered
+Orca-Accessible-Wrapper's knowledge of Studio's file formats was reverse-engineered
 and verified against specific Studio versions: the project 3MF
 structure, the BambuStudio.conf checksum scheme, and the profile
 library layout. A Studio update can change any of them.
@@ -59,7 +59,7 @@ def unverified_note(version_or_app, what):
     if not found or found in VERIFIED_SERIES:
         return None
     return (f"{what} comes from Bambu Studio version {found}, which "
-            f"AccessSlice has not been verified against yet (verified: "
+            f"Orca-Accessible-Wrapper has not been verified against yet (verified: "
             f"{VERIFIED_TEXT}). Everything is still checked "
             "structurally on every save, but if a value looks wrong, "
             "stop and report it.")

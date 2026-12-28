@@ -1,6 +1,6 @@
 """Helper programs run without a terminal window of their own.
 
-AccessSlice is built without a console, so on Windows every
+Orca-Accessible-Wrapper is built without a console, so on Windows every
 console-subsystem helper it starts (prusa-slicer-console.exe,
 tasklist, powershell) would otherwise open a black window in front
 of the program with its output scrolling in it - seen by Edis on
@@ -27,8 +27,6 @@ APP = Path(__file__).resolve().parents[1] / "app"
 VISIBLE_LAUNCHES = {
     ("server.py", "launch_slicer"),
     ("usbcopy.py", "reveal"),
-    # The update installer: its progress window is meant to be seen.
-    ("updater.py", "_launch"),
 }
 
 

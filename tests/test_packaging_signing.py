@@ -33,7 +33,7 @@ class TestSigningStep(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.build = _load_build()
-        cls.tmp = Path(tempfile.mkdtemp(prefix="accessslice-sign-"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-sign-"))
         cls.fake_tool = cls.tmp / "signtool.exe"
         cls.fake_tool.write_bytes(b"")
 
@@ -63,7 +63,7 @@ class TestSigningStep(unittest.TestCase):
 
     def test_sign_command_has_digest_timestamp_certificate_and_file(self):
         cfg = self.build.signing_config(self._config())
-        cmd = self.build.sign_command(cfg, r"C:\out\AccessSlice.exe")
+        cmd = self.build.sign_command(cfg, r"C:\out\Orca-Accessible-Wrapper.exe")
         self.assertEqual(cmd[0], str(self.fake_tool))
         self.assertEqual(cmd[1], "sign")
         self.assertIn("/fd", cmd)
@@ -73,7 +73,7 @@ class TestSigningStep(unittest.TestCase):
                          self.build.DEFAULT_TIMESTAMP)
         self.assertEqual(cmd[cmd.index("/td") + 1], "SHA256")
         self.assertEqual(cmd[cmd.index("/sha1") + 1], "ABCDEF0123456789")
-        self.assertEqual(cmd[-1], r"C:\out\AccessSlice.exe")
+        self.assertEqual(cmd[-1], r"C:\out\Orca-Accessible-Wrapper.exe")
 
     def test_a_custom_timestamp_server_is_used(self):
         cfg = self.build.signing_config(
@@ -104,10 +104,10 @@ class TestSigningStep(unittest.TestCase):
         self.assertIn("signtool", str(ctx.exception))
 
     def test_the_installer_script_signs_only_when_told(self):
-        iss = (PACKAGING / "AccessSlice.iss").read_text(encoding="utf-8")
+        iss = (PACKAGING / "Orca-Accessible-Wrapper.iss").read_text(encoding="utf-8")
         block = iss[iss.index("#ifdef Sign"):iss.index("#endif",
                                                        iss.index("#ifdef Sign"))]
-        self.assertIn("SignTool=accessslice", block)
+        self.assertIn("SignTool=wrappersign", block)
         self.assertIn("SignedUninstaller=yes", block)
         self.assertEqual(iss.count("SignTool="), 1)
 

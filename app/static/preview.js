@@ -1,4 +1,4 @@
-/* AccessSlice - the sliced preview: toolpaths layer by layer (Phase V).
+/* Orca-Accessible-Wrapper - the sliced preview: toolpaths layer by layer (Phase V).
  *
  * The picture is a mirror of the facts on this page, never more: every
  * number it shows (layers, heights, what each layer is made of) is
@@ -368,6 +368,6 @@
       step();
     });
   }).catch(function () {
-    say("The preview could not load its data - is AccessSlice still running?");
+    say("The preview could not load its data - is Orca-Accessible-Wrapper still running?");
   });
 })();

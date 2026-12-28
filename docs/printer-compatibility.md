@@ -1,6 +1,6 @@
-# Printer compatibility - which printers AccessSlice can send to and control
+# Printer compatibility - which printers Orca-Accessible-Wrapper can send to and control
 
-Researched 2026-09-21 (web sources at the end). AccessSlice talks to
+Researched 2026-09-21 (web sources at the end). Orca-Accessible-Wrapper talks to
 printers over exactly two protocols, so a printer is compatible when it
 speaks one of them on the local network:
 
@@ -12,7 +12,7 @@ speaks one of them on the local network:
   /upload/<name>.gcode and a JSON WebSocket on port 9999. Control = real
   G-code lines, status pushed live.
 
-Bambu printers are NOT controlled by AccessSlice: the Bambu backend hands
+Bambu printers are NOT controlled by Orca-Accessible-Wrapper: the Bambu backend hands
 the sliced file to Bambu Studio, whose own send (Ctrl+Shift+G) does the
 network part. Any Bambu printer Studio can send to therefore works for
 sending, but the control, status and files pages do not apply.
@@ -71,14 +71,14 @@ Probable but not verified by any source found:
 | CR-6 SE, CR-10 Smart, CR-10 Smart Pro, Sermoon V1/V1 Pro, Sermoon D1/D3/D3 Pro, CR-M4 | Marlin era; their LAN used the old Creality WiFi Box / cloud protocol, not port 9999. Slicing profiles exist in Creality Print, sending does not work. |
 | SPARKX i7 (Combo) | Klipper, but a different LAN API: WebSocket on port 80 (/ws) plus Moonraker on 7125. Would need a new backend. |
 | Halot resin printers | Port 18188, a different protocol. |
-| Sonic Pad conversions | Moonraker (port 7125), which AccessSlice does not speak. |
+| Sonic Pad conversions | Moonraker (port 7125), which Orca-Accessible-Wrapper does not speak. |
 | Any rooted printer with the Creality services removed | Port 9999 disappears with them. |
 
 ## Everything else
 
 Klipper/Moonraker printers (Voron, Sovol, Qidi, Elegoo, Anycubic Kobra
 with Klipper, Flashforge, rooted Crealitys with Fluidd) share one open
-HTTP API on port 7125. AccessSlice has no Moonraker backend today; adding
+HTTP API on port 7125. Orca-Accessible-Wrapper has no Moonraker backend today; adding
 one would cover all of them at once and is the single biggest
 compatibility win left.
 

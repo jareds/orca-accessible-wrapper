@@ -1,4 +1,4 @@
-# AccessSlice test suite
+# Orca-Accessible-Wrapper test suite
 
 Run everything from the project root:
 
@@ -189,13 +189,8 @@ minutes depending on the machine.
   grid, objects following their plate when the grid grows, the spill
   onto new plates, the honest arrange message, add-model through the
   fake engines with staging cleanup, and the Placement routes.
-- **The tour and the coffee pop-up** (`test_tour_and_coffee.py`):
-  the due rules (a week after the first start, then monthly), the
-  tour on every page and after the first setup only, every editor
-  tab's link to its section, the pop-up dialog on Home when due and
-  nowhere else, the script making it modal with Escape as Not now,
-  both buttons resting it a month, the browser opener replaced by a
-  stand-in.
+- **The tour** (`test_tour.py`): on every page and after the first
+  setup only, and every editor tab's link to its section.
 - **The setup wizard** (`test_wizard.py`): a first run landing in
   it, only the four printers tested in the house called tested, each
   printer's steps one page at a time (one h1, labelled fields), the
@@ -222,7 +217,7 @@ minutes depending on the machine.
   two named launches the user is meant to see (the slicer on a
   send, File Explorer).
 - **The packaged program** (`test_packaged.py`): the built
-  `AccessSlice.exe` (from `packaging\build.py`) started headless with
+  `Orca-Accessible-Wrapper.exe` (from `packaging\build.py`) started headless with
   a sandboxed `%APPDATA%` and driven over HTTP - every runtime file
   shipped, every backend on the setup page, a project opened through
   the bundled 3MF engine, the version on Diagnostics, the exe
@@ -280,7 +275,7 @@ minutes depending on the machine.
 
 Tests never touch your real configuration or Bambu Studio:
 
-- AccessSlice's config path and `%APPDATA%` are pointed into a
+- Orca-Accessible-Wrapper's config path and `%APPDATA%` are pointed into a
   throwaway sandbox for the duration of each test.
 - A fake Bambu Studio (stub exe + miniature profile library built in
   `support.py`) stands in for the real install.
@@ -297,6 +292,6 @@ and a real Studio, and live in `docs\edis-test-checklist.md` instead.
 - If a real Bambu Studio is installed at the standard path, a few
   read-only integration checks against its genuine profile library run
   automatically (they are skipped otherwise).
-- Set `ACCESSSLICE_EXTRA_PROJECT` to the path of another saved Bambu
+- Set `ORCA_WRAPPER_EXTRA_PROJECT` to the path of another saved Bambu
   Studio project (for example an X1C one) to run an open-stage-save
   smoke test against a copy of it as well.

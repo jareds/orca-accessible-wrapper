@@ -25,7 +25,7 @@ server confirmed live on Edis's K2 Plus, 2026-09-01):
     from {"method":"get","params":{"reqGcodeFile":1}} as
     retGcodeFileInfo2 entries with name, path, size, timeCost
 
-Everything stdlib-only, like the rest of AccessSlice - including the
+Everything stdlib-only, like the rest of Orca-Accessible-Wrapper - including the
 small RFC 6455 WebSocket client below (text frames only, client-side
 masking as the RFC requires).
 
@@ -342,7 +342,7 @@ def extract_gcode(sliced_3mf):
 
 def upload_gcode(ip, filename, data, timeout=120):
     """POST the gcode to the printer's upload endpoint."""
-    boundary = "----AccessSlice" + base64.b16encode(
+    boundary = "----Orca-Accessible-Wrapper" + base64.b16encode(
         os.urandom(8)).decode("ascii")
     body = (
         f"--{boundary}\r\n"
@@ -484,7 +484,7 @@ def send_warning(sliced_3mf):
     OPEN ISSUE 2026-09-08: a job sliced in Creality's multi-material
     (CFS) mode loads filament with M8200 commands from the slot the
     file names, and Creality Print's own send carries a filament-to-
-    slot mapping that AccessSlice's bare start does not. Edis's first
+    slot mapping that Orca-Accessible-Wrapper's bare start does not. Edis's first
     such job printed only a few dots. Until the mapping is captured
     and sent, say so before the button.
     """
@@ -496,7 +496,7 @@ def send_warning(sliced_3mf):
     if "; multicolor_method = 1" not in head:
         return None
     return ("Caution: this job was sliced in Creality's multi-material "
-            "(CFS) mode. Sending it from AccessSlice does not yet tell "
+            "(CFS) mode. Sending it from Orca-Accessible-Wrapper does not yet tell "
             "the printer which CFS slot to load from, and a job sent "
             "this way has already printed nothing but a few dots. Until "
             "that is fixed, send CFS jobs from Creality Print's own "

@@ -1,7 +1,7 @@
-"""config_store.py - AccessSlice's saved configuration.
+"""config_store.py - Orca-Accessible-Wrapper's saved configuration.
 
 What lives here: which slicer the user chose, where the slicer executable
-is, which folder AccessSlice watches for saved projects, and the list of
+is, which folder Orca-Accessible-Wrapper watches for saved projects, and the list of
 recently opened projects. Stored as one small JSON file in the user's
 AppData folder so it survives between runs and never touches the internet.
 
@@ -14,7 +14,7 @@ rest of the app never sees the difference; a config copied from another
 account or PC loses them and the password has to be typed again. On
 other systems, or when DPAPI fails, they stay plain.
 
-Everything is stdlib-only, like the rest of AccessSlice.
+Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 """
 
 import base64
@@ -27,19 +27,20 @@ from pathlib import Path
 
 import noconsole
 
-# The config file lives in %APPDATA%\AccessSlice\config.json on Windows.
-# On other systems (developers on Mac/Linux) fall back to ~/.accessslice.
+# The settings folder: %APPDATA%\Orca-Accessible-Wrapper on Windows,
+# orca-accessible-wrapper in the XDG config folder elsewhere.
 def _config_dir():
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return Path(appdata) / "AccessSlice"
-    return Path.home() / ".accessslice"
+        return Path(appdata) / "Orca-Accessible-Wrapper"
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "orca-accessible-wrapper"
 
 
 CONFIG_PATH = _config_dir() / "config.json"
 
-# The default projects folder AccessSlice offers on first run.
-DEFAULT_PROJECTS_DIR = Path.home() / "Documents" / "AccessSlice Projects"
+# The default projects folder Orca-Accessible-Wrapper offers on first run.
+DEFAULT_PROJECTS_DIR = Path.home() / "Documents" / "Orca-Accessible-Wrapper Projects"
 
 # Slicers shown in the first-run picker. The supported flag mirrors
 # the backend registry (backends\__init__.py) - a registry test pins
@@ -111,7 +112,7 @@ def save(config):
 # ------------------------------------------------------- DPAPI
 
 PROTECTED_KEYS = "lan_printer_keys_protected"
-DPAPI_DESCRIPTION = "AccessSlice printer password"
+DPAPI_DESCRIPTION = "Orca-Accessible-Wrapper printer password"
 
 
 class _DataBlob(ctypes.Structure):
@@ -234,7 +235,7 @@ def normalize_exe_path(raw, resolver=None):
         if target:
             note = (f"The path you gave is a desktop shortcut; it "
                     f"points at {target}, so that is the program "
-                    "path AccessSlice saved.")
+                    "path Orca-Accessible-Wrapper saved.")
             path = target
         else:
             note = ("The path is a shortcut (.lnk) that could not "

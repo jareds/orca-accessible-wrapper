@@ -8,7 +8,7 @@ own HTTP server on the local network - the same thing PrusaSlicer's
 Ctrl+Shift+G talks to - and it needs two facts: the printer's
 address and its PrusaLink password (PrusaSlicer calls it the API
 key). Both are on the printer's screen under Settings > Network >
-PrusaLink, and both are remembered in AccessSlice's config (never
+PrusaLink, and both are remembered in Orca-Accessible-Wrapper's config (never
 in the repository) once typed.
 
 Protocol (the PrusaLink OpenAPI spec, prusa3d/Prusa-Link-Web
@@ -62,9 +62,9 @@ its next address. A name the user typed is kept as typed.
 
 The job and file calls arrived 2026-09-12 when the standalone Prusa
 Accessible Control program's printer control was merged into
-AccessSlice (printer_control.py runs command jobs through them).
+Orca-Accessible-Wrapper (printer_control.py runs command jobs through them).
 
-Everything stdlib-only, like the rest of AccessSlice. Nothing here
+Everything stdlib-only, like the rest of Orca-Accessible-Wrapper. Nothing here
 runs except from the user's explicit button press, and the server
 route demands the plate-empty confirmation first.
 """
@@ -307,7 +307,7 @@ def _unreachable_words(ip, error):
                   "hands out a new one - then type the printer's NAME "
                   "instead (its hostname on the screen under Settings, "
                   "Network, followed by .local - for example "
-                  "prusa-core-one.local); AccessSlice finds it by "
+                  "prusa-core-one.local); Orca-Accessible-Wrapper finds it by "
                   "name from then on.")
     return words
 

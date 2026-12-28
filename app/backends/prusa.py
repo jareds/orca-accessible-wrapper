@@ -13,7 +13,7 @@ Start page's printer choice feeds the project builder. The LAN send
 (prusalink, added 2026-09-07) talks to the Core One over PrusaLink
 with the password from the printer's screen, remembered in config.
 
-The Prusa printer AccessSlice is tested on is the Core One.
+The Prusa printer Orca-Accessible-Wrapper is tested on is the Core One.
 Preset lists follow what is installed in PrusaSlicer, so the Core
 One is what appears.
 """

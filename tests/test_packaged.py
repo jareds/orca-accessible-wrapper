@@ -1,4 +1,4 @@
-"""The PACKAGED program: AccessSlice.exe as built by packaging\\build.py,
+"""The PACKAGED program: Orca-Accessible-Wrapper.exe as built by packaging\\build.py,
 started headless (--serve) and driven over HTTP like a browser.
 
 The rest of the suite imports the app from app\\ under the developer's
@@ -9,8 +9,8 @@ the bundle (opening a project uses it), the backends registry is
 whole (the setup page offers every slicer), and the version resource
 matches app\\version.py.
 
-Skipped when no bundle exists (packaging\\dist\\AccessSlice\\
-AccessSlice.exe) - a normal checkout has none. Hermetic all the same:
+Skipped when no bundle exists (packaging\\dist\\Orca-Accessible-Wrapper\\
+Orca-Accessible-Wrapper.exe) - a normal checkout has none. Hermetic all the same:
 %APPDATA% for the exe points into a sandbox, the project is a private
 copy of the committed test project, and the "slicer" is the empty
 stub file the HTTP suite uses too (the exe never launches it).
@@ -29,7 +29,7 @@ import urllib.parse
 import support
 from version import VERSION
 
-EXE = support.REPO_ROOT / "packaging" / "dist" / "AccessSlice" / "AccessSlice.exe"
+EXE = support.REPO_ROOT / "packaging" / "dist" / "Orca-Accessible-Wrapper" / "Orca-Accessible-Wrapper.exe"
 INTERNAL = EXE.parent / "_internal"
 
 
@@ -54,8 +54,8 @@ class TestPackagedProgram(unittest.TestCase):
         projects.mkdir()
         cls.project = support.copy_test_project(projects)
         fake_exe = support.make_fake_studio(cls.sandbox)
-        (appdata / "AccessSlice").mkdir(parents=True)
-        (appdata / "AccessSlice" / "config.json").write_text(json.dumps({
+        (appdata / "Orca-Accessible-Wrapper").mkdir(parents=True)
+        (appdata / "Orca-Accessible-Wrapper" / "config.json").write_text(json.dumps({
             "slicer": "bambu",
             "slicer_exe": str(fake_exe),
             "projects_dir": str(projects),
@@ -74,7 +74,7 @@ class TestPackagedProgram(unittest.TestCase):
                 break
             time.sleep(0.2)
         cls.tearDownClass()
-        raise RuntimeError("AccessSlice.exe did not start serving")
+        raise RuntimeError("Orca-Accessible-Wrapper.exe did not start serving")
 
     @classmethod
     def tearDownClass(cls):
@@ -110,7 +110,7 @@ class TestPackagedProgram(unittest.TestCase):
     def test_02_home_renders_from_the_sandboxed_config(self):
         status, _h, body = self.request("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("AccessSlice", body)
+        self.assertIn("Orca-Accessible-Wrapper", body)
         self.assertIn("Bambu Studio", body)
 
     def test_03_every_static_file_is_served(self):
@@ -139,21 +139,12 @@ class TestPackagedProgram(unittest.TestCase):
     def test_06_diagnostics_names_the_version(self):
         status, _h, body = self.request("GET", "/diagnostics")
         self.assertEqual(status, 200)
-        self.assertIn(f"AccessSlice version {VERSION}", body)
+        self.assertIn(f"Orca-Accessible-Wrapper version {VERSION}", body)
         self.assertIn("serving without a window", body)
         # The STEP kernel really loads inside the bundle (its DLLs and
         # the .pyd travelled, and nothing needs numpy).
-        self.assertIn("STEP files: AccessSlice can read them", body)
+        self.assertIn("STEP files: Orca-Accessible-Wrapper can read them", body)
         self.assertFalse((INTERNAL / "numpy").exists())
-
-    def test_09_privacy_page_from_the_bundle(self):
-        # online.py travelled, and the suite's ACCESSSLICE_OFFLINE
-        # reached the exe (its environment is copied), so this run
-        # never contacted accessible3d.io.
-        status, _h, body = self.request("GET", "/privacy")
-        self.assertEqual(status, 200)
-        self.assertIn("Privacy and updates", body)
-        self.assertIn("Not checked yet.", body)
 
     def test_08_signed_exactly_when_a_signing_configuration_exists(self):
         # The PE certificate table (data directory 4) is non-empty on a

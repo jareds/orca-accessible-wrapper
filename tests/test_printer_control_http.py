@@ -208,7 +208,7 @@ class ControlPagesTests(unittest.TestCase):
                          support.FAKE_PRUSALINK_KEY)
 
     def test_a_working_address_is_remembered_by_the_printers_name(self):
-        # The Core One's address changed under AccessSlice on
+        # The Core One's address changed under Orca-Accessible-Wrapper on
         # 2026-09-21 (the router's DHCP), so a numeric address that
         # works is swapped for the printer's own name when the name
         # resolves to it - the name follows the printer.
@@ -258,7 +258,7 @@ class ControlPagesTests(unittest.TestCase):
         self.assertIn("cleaned", kinds)
         self.assertEqual(self.printer.target["nozzle"], 230)
         self.assertEqual(self.printer.target["bed"], 85)
-        self.assertNotIn("usb/accessslice/preheat_petg.gcode",
+        self.assertNotIn("usb/orca-accessible-wrapper/preheat_petg.gcode",
                          self.printer.files)
         status, body, _l = self.get("/printer/control")
         self.assertIn("Last command: Preheat PETG", body)

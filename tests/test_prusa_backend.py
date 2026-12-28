@@ -9,7 +9,7 @@ engine under a sandbox %APPDATA%):
 - the preset library: bundle sections with multi-parent inheritance,
   the installed-models filter, user presets inheriting from the
   bundle, key scopes, the printer's default profiles,
-- the session on the committed Core One specimen (built by AccessSlice
+- the session on the committed Core One specimen (built by Orca-Accessible-Wrapper
   from PrusaSlicer's own presets) and on a real 2.9.4-saved five-tool
   tile: open, stage, save, reopen for settings, per-extruder lists,
   per-object overrides, transforms and presets; single-bed answers;

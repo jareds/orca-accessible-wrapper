@@ -581,16 +581,16 @@ class WriteFailureTests(SessionCase):
 class ExtraProjectSmokeTest(unittest.TestCase):
     """Optional: the same open-stage-save smoke run on a second project.
 
-    Point the environment variable ACCESSSLICE_EXTRA_PROJECT at another
+    Point the environment variable ORCA_WRAPPER_EXTRA_PROJECT at another
     saved Bambu Studio project (e.g. an X1C one) to cover a second
     printer's structure. Skipped when unset. The file is copied first -
     the original is never touched.
     """
 
     def test_open_stage_save_round_trip(self):
-        extra = os.environ.get("ACCESSSLICE_EXTRA_PROJECT")
+        extra = os.environ.get("ORCA_WRAPPER_EXTRA_PROJECT")
         if not extra:
-            self.skipTest("ACCESSSLICE_EXTRA_PROJECT not set")
+            self.skipTest("ORCA_WRAPPER_EXTRA_PROJECT not set")
         sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
         copy = sandbox / "extra-project.3mf"

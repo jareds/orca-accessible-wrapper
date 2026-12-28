@@ -333,8 +333,8 @@ OTHERS = [
 # Studio's own layout); PrusaSlicer's wipe-tower purge volumes stay
 # reachable through All settings. These names exist so the pages
 # render, and never match a PrusaSlicer key.
-FLUSH_MATRIX_KEY = "__accessslice_no_flush_matrix__"
-FLUSH_MULTIPLIER_KEY = "__accessslice_no_flush_multiplier__"
+FLUSH_MATRIX_KEY = "__orca-accessible-wrapper_no_flush_matrix__"
+FLUSH_MULTIPLIER_KEY = "__orca-accessible-wrapper_no_flush_multiplier__"
 FLUSH_TOGGLES = []
 PRIME_TOWER = []
 FLUSHING_PAGE_KEYS = set()

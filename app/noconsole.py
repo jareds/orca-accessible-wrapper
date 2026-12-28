@@ -1,6 +1,6 @@
 """noconsole.py - keep helper programs' windows off the screen.
 
-AccessSlice is built without a console (packaging/AccessSlice.spec,
+Orca-Accessible-Wrapper is built without a console (packaging/Orca-Accessible-Wrapper.spec,
 console=False). On Windows a program without a console that starts a
 console-subsystem helper - prusa-slicer-console.exe, tasklist,
 powershell - gets a black terminal window opened for the helper,

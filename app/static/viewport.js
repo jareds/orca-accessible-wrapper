@@ -1,4 +1,4 @@
-/* AccessSlice - the 3D view of the build plate (Phase IV).
+/* Orca-Accessible-Wrapper - the 3D view of the build plate (Phase IV).
  *
  * The one rule: the view is a MIRROR, never the master. Every
  * operation on this page is a real, labelled control (the X/Y fields,
@@ -40,7 +40,7 @@
   var legendEl = document.getElementById("view-legend");
   var plateSelect = document.getElementById("view-plate");
   var sceneUrl = panel.getAttribute("data-scene-url") || "/api/scene";
-  var storageKey = "accessslice-view:" + (panel.getAttribute("data-project") || "");
+  var storageKey = "orca-accessible-wrapper-view:" + (panel.getAttribute("data-project") || "");
 
   function say(text) {
     if (statusEl) statusEl.textContent = text;
@@ -528,7 +528,7 @@
       toggleButtons().forEach(function (b) { b.hidden = false; });
       loadMeshes(token);
     }).catch(function () {
-      say("The 3D view could not load its data - is AccessSlice still running?");
+      say("The 3D view could not load its data - is Orca-Accessible-Wrapper still running?");
     });
   }
 
@@ -672,7 +672,7 @@
     say("Moving " + (obj ? obj.name : "the object") + " to X " + fx.value +
         ", Y " + fy.value + " - staging the change.");
     saveView();
-    try { sessionStorage.setItem("accessslice-focus", fx.id); } catch (err) { /* fine */ }
+    try { sessionStorage.setItem("orca-accessible-wrapper-focus", fx.id); } catch (err) { /* fine */ }
     var apply = document.getElementById("btn-apply-placement");
     if (apply && form.requestSubmit) form.requestSubmit(apply); else form.submit();
   }

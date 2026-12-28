@@ -39,7 +39,7 @@ def unverified_note(version_or_app, what):
     if not found or found in VERIFIED_SERIES:
         return None
     return (f"{what} comes from Creality Print version {found}, which "
-            f"AccessSlice has not been verified against yet (verified: "
+            f"Orca-Accessible-Wrapper has not been verified against yet (verified: "
             f"{VERIFIED_TEXT}). Everything is still checked "
             "structurally on every save, but if a value looks wrong, "
             "stop and report it.")

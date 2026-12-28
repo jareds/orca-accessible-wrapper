@@ -1,7 +1,7 @@
 """motion_guard.py - the safety in front of every move the pages send.
 
 Why this exists. On 2026-09-15 the K2 Plus at Edis's work was homed
-from AccessSlice (it rests at the plate centre, about 8 mm above the
+from Orca-Accessible-Wrapper (it rests at the plate centre, about 8 mm above the
 plate), then "Z down 10 mm" was pressed. The printer accepted it: its
 Klipper allows Z down to -10, so the bed was driven about 2 mm past
 the nozzle into the plate, and the page said nothing. Twenty minutes
@@ -11,7 +11,7 @@ dragged from the centre to the right edge and along it: scratches in
 a triangle from the centre, found by a colleague on 2026-09-18. The
 page had trusted the printer's own limits; those limits are 10 mm
 below the plate. Nothing on the printer side prevents this, so
-AccessSlice has to.
+Orca-Accessible-Wrapper has to.
 
 The rules, applied to every move, go-to, home, park, calibration
 routine, typed G-code line and ready-made snippet, in both modes
@@ -76,7 +76,7 @@ _WORD = re.compile(r"^([GM])0*(\d+)(?:\.\d+)?$")
 
 
 class Refused(ProjectError):
-    """A move AccessSlice will not send; the message says why and
+    """A move Orca-Accessible-Wrapper will not send; the message says why and
     what to do instead. Always starts with 'Nothing was sent.'"""
 
 
@@ -127,7 +127,7 @@ def _where(z):
 
 def _unknown(action):
     return Refused(
-        "Nothing was sent. AccessSlice cannot read how far the nozzle is "
+        "Nothing was sent. Orca-Accessible-Wrapper cannot read how far the nozzle is "
         f"from the plate, so it will not {action}. Home the printer first "
         "(the Home button lifts the nozzle before homing), then Read "
         "again.")
@@ -135,7 +135,7 @@ def _unknown(action):
 
 def _home_unknown():
     return Refused(
-        "Nothing was sent. AccessSlice cannot read the head height, and "
+        "Nothing was sent. Orca-Accessible-Wrapper cannot read the head height, and "
         "the printer homes X and Y before Z, so a nozzle resting on the "
         "plate would be dragged across it. Feel that there is a clear "
         "gap between the nozzle and the plate, tick 'The nozzle is clear "
@@ -172,7 +172,7 @@ def check(lines, position, clear=False, what="This command"):
             raise Refused(
                 f"Nothing was sent. {cmd} changes the printer's idea of "
                 "where the head is or switches its own limits off; "
-                "AccessSlice does not pass it on, because the checks that "
+                "Orca-Accessible-Wrapper does not pass it on, because the checks that "
                 "keep the nozzle off the plate depend on them.")
         if cmd in HOMING or cmd in TRAVELLING:
             if not homed:

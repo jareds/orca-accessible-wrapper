@@ -11,7 +11,7 @@ in a ProjectSession class the web interface can talk to:
   result structurally, and restore the backup if verification fails.
 
 The engine module is imported, not shelled out to, so both the command
-line tool and AccessSlice share one implementation of the risky parts
+line tool and Orca-Accessible-Wrapper share one implementation of the risky parts
 (zip handling with forward slashes, structural verification).
 """
 
@@ -160,7 +160,7 @@ class ProjectSession:
     def _structure_check(self):
         """Sanity-check the file's shape ONCE at load time.
 
-        AccessSlice was built against projects saved by Bambu Studio 2.8
+        Orca-Accessible-Wrapper was built against projects saved by Bambu Studio 2.8
         for the H2C and X1C. A project outside those assumptions must
         say so in plain words up front - never crash on some tab later,
         and never be misread silently. The findings land in
@@ -242,7 +242,7 @@ class ProjectSession:
         if bookkeeping is not None and not isinstance(bookkeeping, list):
             notes.append(
                 "Project note: the file's changed-settings bookkeeping "
-                "is unreadable; AccessSlice will rebuild it on the first "
+                "is unreadable; Orca-Accessible-Wrapper will rebuild it on the first "
                 "save.")
 
         unplaced = self.unplaced_objects()
@@ -357,7 +357,7 @@ class ProjectSession:
         """Stage one per-object override; new_value None removes it.
 
         Only keys that exist in the project settings can be overridden
-        (AccessSlice never invents keys), and per-filament list keys
+        (Orca-Accessible-Wrapper never invents keys), and per-filament list keys
         cannot be object overrides - Studio's own object panel offers
         scalars only.
         """
@@ -687,7 +687,7 @@ class ProjectSession:
         """Stage one project_settings value. Lists come in as lists of str."""
         if key not in self.settings:
             raise ProjectError(
-                f"No setting named {key} exists in this project. AccessSlice "
+                f"No setting named {key} exists in this project. Orca-Accessible-Wrapper "
                 "never invents new keys, because the slicer would ignore or "
                 "reject them."
             )
@@ -2588,7 +2588,7 @@ class ProjectSession:
     def advice(self):
         """Warnings Bambu Studio's GUI would pop for the current values.
 
-        Studio shows these as dialogs while editing; AccessSlice states
+        Studio shows these as dialogs while editing; Orca-Accessible-Wrapper states
         them in result messages and on the editor pages instead. Only
         rules verified against Studio's behaviour belong here. Evaluated
         over the EFFECTIVE values (staged edits included), so a warning
@@ -2623,7 +2623,7 @@ class ProjectSession:
     def _ensure_fresh(self, doing_what):
         if self.is_stale():
             raise ProjectError(
-                f"The project file changed on disk after AccessSlice "
+                f"The project file changed on disk after Orca-Accessible-Wrapper "
                 f"read it - probably saved from Bambu Studio. To avoid "
                 f"destroying that newer version, {doing_what} was NOT "
                 "done. Press 'Reload the file from disk' on any editor "
@@ -3050,7 +3050,7 @@ class ProjectSession:
                                          range(1, len(plates) + 1)]:
             raise ProjectError(
                 "The plates in this file are not numbered 1, 2, 3 and "
-                "so on, so AccessSlice leaves them alone. Delete the "
+                "so on, so Orca-Accessible-Wrapper leaves them alone. Delete the "
                 "empty plate in the slicer instead.")
         kept = [p for p in plates if p["id"] not in empty]
         stride = self.plate_grid()["stride"]
@@ -3066,7 +3066,7 @@ class ProjectSession:
             if old is None:
                 raise ProjectError(
                     "The plate layout of this project could not be read "
-                    "reliably, so AccessSlice cannot move the plates "
+                    "reliably, so Orca-Accessible-Wrapper cannot move the plates "
                     "after the empty one. Delete the empty plate in "
                     "the slicer instead.")
             new = ((index % cols) * stride, -(index // cols) * stride)
@@ -3262,7 +3262,7 @@ class ProjectSession:
         Never invents keys: only keys already in the project are touched.
         Studio itself trusts the preset ID + diff list over these values,
         so an imperfect shape mapping here can only affect what
-        AccessSlice displays, never the print.
+        Orca-Accessible-Wrapper displays, never the print.
         """
         for key, pvalue in values.items():
             if key not in settings:

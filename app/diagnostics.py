@@ -1,8 +1,8 @@
-"""diagnostics.py - AccessSlice's plain-text diagnostics log.
+"""diagnostics.py - Orca-Accessible-Wrapper's plain-text diagnostics log.
 
 When something goes wrong during real use, this file is the trace that
 replaces reconstructing events from memory. It lives beside the config
-(%APPDATA%\\AccessSlice\\diagnostics.log), is plain text with one dated
+(%APPDATA%\\Orca-Accessible-Wrapper\\diagnostics.log), is plain text with one dated
 line per event (screen-reader friendly - no tables, no symbols), and is
 readable inside the app on the Diagnostics page.
 
@@ -14,7 +14,7 @@ Two rules keep it trustworthy:
 2. The log never grows without bound: past roughly 400 KB the oldest
    half is dropped.
 
-Everything is stdlib-only, like the rest of AccessSlice.
+Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 """
 
 import datetime
@@ -27,7 +27,7 @@ _MAX_BYTES = 400_000
 
 
 def log_path():
-    """Where the log lives - beside AccessSlice's config file."""
+    """Where the log lives - beside Orca-Accessible-Wrapper's config file."""
     return config_store.CONFIG_PATH.parent / "diagnostics.log"
 
 

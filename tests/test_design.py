@@ -126,7 +126,7 @@ class TestPageShell(unittest.TestCase):
     def test_every_page_carries_the_shared_navigation(self):
         import webui
         html = webui.page("Any", "<h1>Any</h1>")
-        self.assertIn('<nav aria-label="AccessSlice">', html)
+        self.assertIn('<nav aria-label="Orca-Accessible-Wrapper">', html)
         for href in ("/", "/files", "/setup", "/diagnostics"):
             self.assertIn(f'href="{href}"', html)
         # The logo mark is decorative: hidden from screen readers.

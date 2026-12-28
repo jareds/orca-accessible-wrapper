@@ -1,4 +1,4 @@
-# Packaging AccessSlice
+# Packaging Orca-Accessible-Wrapper
 
 Everything here turns the source tree into the program users install.
 Build machine only; users need none of it.
@@ -8,19 +8,19 @@ Build machine only; users need none of it.
     python packaging\build.py --bundle   the PyInstaller bundle only
     python packaging\build.py --unsigned ignore signing.json this time
 
-- `AccessSlice.spec` - the PyInstaller recipe (one-folder, no console,
+- `Orca-Accessible-Wrapper.spec` - the PyInstaller recipe (one-folder, no console,
   the static folder and the Prusa defaults as data, the 3MF engine and
   every backend as bundled modules, the version resource).
-- `AccessSlice.iss` - the Inno Setup script (per-user install, WebView2
+- `Orca-Accessible-Wrapper.iss` - the Inno Setup script (per-user install, WebView2
   check, shortcuts, uninstaller, optional signing).
 - `build.py` - runs both, in order, and signs when configured.
-- `make_icon.py` - draws `accessslice.ico` from the CSS logo mark.
+- `make_icon.py` - draws `orca-accessible-wrapper.ico` from the CSS logo mark.
 - `signing.example.json` - the shape of the local signing
   configuration.
 
 Outputs (git-ignored): `build\` (PyInstaller's work folder and the
-version resource), `dist\AccessSlice\` (the bundle), `output\`
-(`AccessSlice-Setup-<version>.exe`). The version number is
+version resource), `dist\Orca-Accessible-Wrapper\` (the bundle), `output\`
+(`Orca-Accessible-Wrapper-Setup-<version>.exe`). The version number is
 `app\version.py`.
 
 After a build, the suite drives the built program itself:
@@ -29,7 +29,7 @@ After a build, the suite drives the built program itself:
 
 ## Code signing
 
-Signing attaches a certificate to `AccessSlice.exe`, the installer and
+Signing attaches a certificate to `Orca-Accessible-Wrapper.exe`, the installer and
 the uninstaller, so Windows can show who built them and that they were
 not altered. It needs signtool from the Windows SDK (found
 automatically) and a certificate. The build signs when
@@ -64,7 +64,7 @@ A self-signed certificate proves the pipeline end to end - Windows
 still says "Unknown publisher", because nobody vouches for it:
 
     $c = New-SelfSignedCertificate -Type CodeSigningCert `
-         -Subject "CN=AccessSlice test signing" `
+         -Subject "CN=Orca-Accessible-Wrapper test signing" `
          -CertStoreLocation Cert:\CurrentUser\My
     $c.Thumbprint
 

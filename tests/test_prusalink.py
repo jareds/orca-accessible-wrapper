@@ -1,4 +1,4 @@
-"""PrusaLink: the Core One send straight from AccessSlice (built
+"""PrusaLink: the Core One send straight from Orca-Accessible-Wrapper (built
 2026-09-07).
 
 Edis's first real Prusa run ended at "Open the sliced file in
@@ -15,7 +15,7 @@ Ctrl+Shift+G does. Covers, against a fake PrusaLink on 127.0.0.1:
   the key (under the sandboxed %APPDATA%),
 - the Prusa backend carrying the module as its lan part, and
 - the address that is remembered (2026-09-21, after the Core One's
-  address changed under AccessSlice): the printer's own name when it
+  address changed under Orca-Accessible-Wrapper): the printer's own name when it
   resolves to the address that worked, the typed address otherwise,
   and the unreachable words that say an address may have changed.
 """

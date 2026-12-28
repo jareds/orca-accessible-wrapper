@@ -1,4 +1,4 @@
-"""support.py - shared fixtures for the AccessSlice test suite.
+"""support.py - shared fixtures for the Orca-Accessible-Wrapper test suite.
 
 Everything here keeps the tests HERMETIC:
 
@@ -7,7 +7,7 @@ Everything here keeps the tests HERMETIC:
 - a FAKE Bambu Studio install (executable stub + miniature profile
   library) stands in for the real one, so no test depends on Bambu
   Studio being installed,
-- AccessSlice's config path and %APPDATA% are pointed INTO the sandbox,
+- Orca-Accessible-Wrapper's config path and %APPDATA% are pointed INTO the sandbox,
   so no test can ever read or write the user's real configuration or
   the real BambuStudio.conf.
 
@@ -44,22 +44,16 @@ for d in (APP_DIR, TOOLS_DIR):
 # The WHOLE suite runs with %APPDATA% pointed into a throwaway folder
 # from the first `import support` on, so no test - however it is
 # written - can ever read or write the user's real BambuStudio.conf,
-# Studio user presets, or AccessSlice diagnostics log. Tests that need
+# Studio user presets, or Orca-Accessible-Wrapper diagnostics log. Tests that need
 # a specific APPDATA fixture still override it themselves.
-_GLOBAL_APPDATA = Path(tempfile.mkdtemp(prefix="accessslice-appdata-"))
+_GLOBAL_APPDATA = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-appdata-"))
 os.environ["APPDATA"] = str(_GLOBAL_APPDATA)
 atexit.register(shutil.rmtree, _GLOBAL_APPDATA, ignore_errors=True)
-
-# The suite never goes online: no update check, no usage report - not
-# from the in-process server and not from the packaged AccessSlice.exe
-# (its environment is copied from this one). test_online.py points
-# online.py at a local fake server instead.
-os.environ["ACCESSSLICE_OFFLINE"] = "1"
 
 
 def make_sandbox():
     """A fresh temp folder the caller must remove (or use SandboxCase)."""
-    return Path(tempfile.mkdtemp(prefix="accessslice-test-"))
+    return Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-test-"))
 
 
 def copy_test_project(sandbox, name="blind-benchy.3mf"):
@@ -820,7 +814,7 @@ def real_studio_exe():
 # "*common*" parents, multi-parent inheritance, the Core One with its
 # defaults, and an XL that is NOT installed (so the installed-models
 # filter has something to hide).
-_FAKE_PRUSA_BUNDLE = """# Fake PrusaResearch bundle for the AccessSlice tests
+_FAKE_PRUSA_BUNDLE = """# Fake PrusaResearch bundle for the Orca-Accessible-Wrapper tests
 [vendor]
 name = Prusa Research
 
@@ -1394,7 +1388,7 @@ _FAKE_PRUSALINK_STATUS = {
 
 class FakePrusaLinkPrinter:
     """A miniature PrusaLink server on 127.0.0.1, faithful to the
-    OpenAPI contract AccessSlice uses: X-Api-Key checked on every
+    OpenAPI contract Orca-Accessible-Wrapper uses: X-Api-Key checked on every
     call (401 otherwise), PUT /api/v1/files/usb/<name> stores the
     bytes and records the headers, POST on the same path records a
     start (409 when the fake is set busy), GET /api/v1/status and

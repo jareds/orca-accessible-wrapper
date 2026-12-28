@@ -61,16 +61,16 @@ run_windows = ["mise run setup", "mise run setup:slicers"]
 # --- Running ----------------------------------------------------------
 
 [tasks.dev]
-description = "Run AccessSlice in the browser (development mode)"
-run = "python app/accessslice.py"
+description = "Run Orca-Accessible-Wrapper in the browser (development mode)"
+run = "python app/orca_accessible_wrapper.py"
 
 [tasks.serve]
 description = "Run as a server other machines on your network can open (no password)"
-run = "python app/accessslice.py --server --host 0.0.0.0"
+run = "python app/orca_accessible_wrapper.py --server --host 0.0.0.0"
 
 [tasks.window]
-description = "Run AccessSlice in its own window, like the installed program"
-run = "python app/accessslice_window.py"
+description = "Run Orca-Accessible-Wrapper in its own window, like the installed program"
+run = "python app/orca_accessible_wrapper_window.py"
 
 # --- Tests ------------------------------------------------------------
 
@@ -83,7 +83,7 @@ description = "Chosen tests, e.g. mise run test:one tests.test_engine"
 run = "python -m unittest -v"
 
 [tasks."test:packaged"]
-description = "Drive the built AccessSlice.exe"
+description = "Drive the built Orca-Accessible-Wrapper.exe"
 run = "python -m unittest tests.test_packaged -v"
 
 # --- Packaging --------------------------------------------------------
@@ -101,7 +101,7 @@ description = "Bundle and installer, ignoring signing.json"
 run = "python packaging/build.py --unsigned"
 
 [tasks.icon]
-description = "Redraw packaging/accessslice.ico"
+description = "Redraw packaging/orca-accessible-wrapper.ico"
 run = "python packaging/make_icon.py"
 
 [tasks.clean]

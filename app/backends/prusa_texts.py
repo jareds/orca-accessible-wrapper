@@ -73,9 +73,9 @@ def second_window_html(name):
 
 def limits_body_html(name):
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
+<p>Orca-Accessible-Wrapper works on the text inside a saved project file. A few
 things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
+tool - Orca-Accessible-Wrapper included - can edit them. This page lists them
 honestly, each with its practical workaround.</p>
 
 <h2>Painted-on supports, seams and colours</h2>
@@ -87,7 +87,7 @@ chooses nearest, aligned, rear or random without painting.</p>
 
 <h2>Several copies of one object</h2>
 <p>{name} can print an object several times from one mesh
-(instances). AccessSlice reads and moves the first copy; the others
+(instances). Orca-Accessible-Wrapper reads and moves the first copy; the others
 keep their saved places. Turn extra copies into separate objects in
 {name} if each needs its own placement here.</p>
 
@@ -97,7 +97,7 @@ as numbers on the object, not as a setting. The plain layer height
 setting (Quality tab) still applies everywhere else.</p>
 
 <h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it
+<p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it
 does not sculpt or repair meshes. Model fixing belongs in the design
 tool that made the model.</p>
 """

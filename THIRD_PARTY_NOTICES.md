@@ -1,7 +1,7 @@
 # Third-party notices
 
-AccessSlice is licensed under the GNU General Public License, version
-3 (see `LICENSE`). AccessSlice itself is stdlib-only Python plus its
+Orca-Accessible-Wrapper is licensed under the GNU General Public License, version
+3 (see `LICENSE`). Orca-Accessible-Wrapper itself is stdlib-only Python plus its
 own HTML, CSS and JavaScript. One third-party library ships in the
 source tree, and the installed program bundles a few more (listed
 under "The installed program" below); all are under licences
@@ -43,8 +43,8 @@ THE SOFTWARE.
 
 ## The installed program
 
-`AccessSlice-Setup-<version>.exe` (built by `packaging\build.py`)
-bundles, unchanged, beside AccessSlice's own code:
+`Orca-Accessible-Wrapper-Setup-<version>.exe` (built by `packaging\build.py`)
+bundles, unchanged, beside Orca-Accessible-Wrapper's own code:
 
 - **Python 3.13** (the interpreter and its standard library) - Python
   Software Foundation License.
@@ -85,7 +85,7 @@ used are recorded in `docs/log.md` (2026-09-07).
 
 ## Formats read, not code used
 
-The binary G-code decoder (`app/bgcode.py`) is AccessSlice's own
+The binary G-code decoder (`app/bgcode.py`) is Orca-Accessible-Wrapper's own
 implementation of the libbgcode file format (Prusa Research; the
 format's heatshrink and MeatPack layers). No libbgcode, heatshrink or
 MeatPack code is included.

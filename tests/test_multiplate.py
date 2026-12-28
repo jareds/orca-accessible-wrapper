@@ -20,8 +20,8 @@ import edit_bambu_3mf as engine
 from slicer_project import ProjectError, ProjectSession
 
 # The large real specimens are not in the repository; a developer who
-# has them points ACCESSSLICE_SPECIMENS at their folder.
-JACK_DIR = (Path(os.environ.get("ACCESSSLICE_SPECIMENS", "")
+# has them points ORCA_WRAPPER_SPECIMENS at their folder.
+JACK_DIR = (Path(os.environ.get("ORCA_WRAPPER_SPECIMENS", "")
                  or "missing-specimens")
             / "Christmas Jack Skellington Life Sized")
 

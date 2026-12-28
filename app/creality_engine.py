@@ -37,7 +37,7 @@ command line, probed 2026-12-05:
   used [g] = a, b", "estimated printing time (normal mode) = 2h 46m
   2s", and one EXCLUDE_OBJECT_DEFINE NAME=... per object.
 
-So for CrealityPrint.exe AccessSlice tries the 7.3 form first and
+So for CrealityPrint.exe Orca-Accessible-Wrapper tries the 7.3 form first and
 packs the result into the same .gcode.3mf an older Creality Print
 wrote (the project, Metadata/plate_N.gcode and a slice_info.config
 made from those comments) - the report, preview, network send and USB
@@ -195,7 +195,7 @@ def slice_info_xml(plates):
              "  <header>",
              '    <header_item key="X-BBL-Client-Type" value="slicer"/>',
              '    <header_item key="X-BBL-Client-Version" '
-             'value="AccessSlice"/>',
+             'value="Orca-Accessible-Wrapper"/>',
              "  </header>"]
     for number, seconds, grams, names in plates:
         lines += ["  <plate>",

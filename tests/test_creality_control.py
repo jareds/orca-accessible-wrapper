@@ -1,7 +1,7 @@
 """Printer control for the K series: direct WebSocket commands
 (built 2026-09-12 on the Prusa control's pages, the day after that
 merge). The vocabulary is the community's and unverified on the real
-K2 Plus (it was off); these checks pin the CONTRACT AccessSlice sends
+K2 Plus (it was off); these checks pin the CONTRACT Orca-Accessible-Wrapper sends
 and how it reads the printer back, against the fake K2.
 
 Covers
@@ -487,7 +487,7 @@ class ControlPagesDirectTests(unittest.TestCase):
         data = self.wait_done()
         self.assertIn("Head now at X 185.5, Y 175.8, Z 8.",
                       [e["message"] for e in data["events"]])
-        # A move that would end below the plate is AccessSlice's own
+        # A move that would end below the plate is Orca-Accessible-Wrapper's own
         # refusal now, before anything is sent (2026-09-15: the K2
         # Plus MADE a Z-10 from 8, driving the bed into the nozzle).
         path, msg = self.post("/printer/control/move", step="10", go="Z-")

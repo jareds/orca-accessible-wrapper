@@ -65,7 +65,7 @@ class TestAppWindow(unittest.TestCase):
             # A fresh config: the home page sends the user to setup.
             status, body = _get(url + "setup")
             seen["status"] = status
-            seen["home"] = b"AccessSlice" in body
+            seen["home"] = b"Orca-Accessible-Wrapper" in body
             status, body = _get(url + "static/style.css")
             seen["css"] = status == 200 and b"--accent" in body
 
@@ -166,7 +166,7 @@ class TestAppWindow(unittest.TestCase):
             threading.Event().wait(0.1)
         status, body = _get(f"http://127.0.0.1:{port}/setup")
         self.assertEqual(status, 200)
-        self.assertIn(b"AccessSlice", body)
+        self.assertIn(b"Orca-Accessible-Wrapper", body)
         # It is still up: --serve ends only with the process.
         self.assertTrue(thread.is_alive())
 
@@ -186,7 +186,24 @@ class TestAppWindow(unittest.TestCase):
         import webui
         from version import VERSION
         html = webui.render_diagnostics("", "C:\\somewhere\\diagnostics.log")
-        self.assertIn(f"AccessSlice version {VERSION}", html)
+        self.assertIn(f"Orca-Accessible-Wrapper version {VERSION}", html)
+
+    def test_the_fork_shares_nothing_with_the_original(self):
+        # Its own settings folder and installer identity, the credit on
+        # Home, and no route left that reaches the original's website.
+        import webui
+        self.assertNotIn("accessslice",
+                         str(config_store._config_dir()).lower())
+        iss = (support.REPO_ROOT / "packaging"
+               / "Orca-Accessible-Wrapper.iss").read_text(encoding="utf-8")
+        self.assertNotIn("A0221D36-E43F-434C-A164-A26D57074E0B", iss)
+        home = webui.render_home({}, [])
+        self.assertIn("AccessSlice by Edis Adilovic", home)
+        for path in support.APP_DIR.rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            for gone in ("accessible3d.io", "buymeacoffee",
+                         "Accessible3D-Edis"):
+                self.assertNotIn(gone, text, path.name)
 
     # helpers ------------------------------------------------------
     def _no_fallback(self, url, reason):

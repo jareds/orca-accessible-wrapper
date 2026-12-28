@@ -29,7 +29,7 @@ read from the 3MF's XML - the page says so while it waits.
 
 import struct
 
-MESH_MAGIC = b"ASM1"  # AccessSlice mesh, version 1
+MESH_MAGIC = b"ASM1"  # Orca-Accessible-Wrapper mesh, version 1
 
 # A default object colour when the project carries none for its
 # filament (a mid blue that reads on both themes' plates).

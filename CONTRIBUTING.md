@@ -1,6 +1,6 @@
-# Contributing to AccessSlice
+# Contributing to Orca-Accessible-Wrapper
 
-Thank you for helping. AccessSlice exists so that blind and low-vision
+Thank you for helping. Orca-Accessible-Wrapper exists so that blind and low-vision
 makers can prepare 3D prints without anyone's help, and every
 contribution is judged by that purpose first.
 
@@ -17,8 +17,8 @@ contribution is judged by that purpose first.
 
 ## Working on the code
 
-- Run it from the source tree with `python app\accessslice.py` (a
-  browser tab) or `python app\accessslice_window.py` (the program's
+- Run it from the source tree with `python app\orca_accessible_wrapper.py` (a
+  browser tab) or `python app\orca_accessible_wrapper_window.py` (the program's
   own window; needs `pip install pywebview`).
 - Run the tests with `python -m unittest discover -s tests -v`.
 - Keep settings values as the slicer stores them; never reformat a
@@ -31,19 +31,13 @@ contribution is judged by that purpose first.
 
 ## Licence of contributions
 
-AccessSlice is licensed under the GNU General Public License,
+Orca-Accessible-Wrapper is licensed under the GNU General Public License,
 version 3 (see `LICENSE`). By contributing you agree to the following,
-which is the whole of the contributor agreement:
+and nothing more:
 
 1. **Your contribution is yours to give.** You wrote it, or you have
    the right to submit it under these terms.
-2. **It is licensed under GPL-3.0**, like the rest of AccessSlice.
-3. **You grant the project's copyright holder, Edis Adilovic, a
-   perpetual, worldwide, non-exclusive, royalty-free right to also
-   license your contribution under other terms**, including a
-   commercial licence. This keeps the door open for the project to
-   fund itself through dual licensing while the public version stays
-   GPL-3.0 forever. You keep every right to your own work.
+2. **It is licensed under GPL-3.0**, like the rest of Orca-Accessible-Wrapper.
 
 You accept these terms by submitting a pull request or a patch. If
 you cannot accept them, say so in the pull request and we will talk;

@@ -2,7 +2,7 @@
 
 A STEP file is a CAD model (exact surfaces), not a mesh. The slicers'
 windows mesh it on import, but their command-line engines - the ones
-AccessSlice drives - do not. Bambu Studio 2.9, OrcaSlicer and Creality
+Orca-Accessible-Wrapper drives - do not. Bambu Studio 2.9, OrcaSlicer and Creality
 Print all refuse EVERY STEP file there: Bambu with rc -6 "The input
 model file to the slicer can not be parsed", the others by writing
 nothing at all. Even a plain 20 mm box made by OpenCASCADE fails
@@ -10,7 +10,7 @@ nothing at all. Even a plain 20 mm box made by OpenCASCADE fails
 SolidWorks STEP files). PrusaSlicer and Anycubic Slicer Next do read
 STEP from the command line.
 
-So for the Bambu-style merge, AccessSlice meshes the STEP itself with
+So for the Bambu-style merge, Orca-Accessible-Wrapper meshes the STEP itself with
 cascadio, a small OpenCASCADE build (the same CAD kernel the slicers'
 windows mesh STEP with), and hands the engine a binary STL with the
 same name. The tolerances are the slicers' own import defaults: at
@@ -49,10 +49,10 @@ def load_kernel():
 
     Loaded straight from its .pyd (.so on Linux), without the cascadio package's
     Python half: that half imports numpy (for trimesh integration
-    AccessSlice does not use), and the packaged program carries no
+    Orca-Accessible-Wrapper does not use), and the packaged program carries no
     numpy. The OpenCASCADE DLLs sit in cascadio.libs beside the
     package, both in a normal install and in the packaged program
-    (AccessSlice.spec copies exactly these two folders).
+    (Orca-Accessible-Wrapper.spec copies exactly these two folders).
     """
     global _kernel
     if _kernel is not None:
@@ -122,8 +122,8 @@ def step_to_stl(step_path, stl_path):
     if cascadio is None:
         raise ProjectError(
             f"{step_path.name} is a STEP file, and the part of "
-            "AccessSlice that reads STEP files is missing from this "
-            "installation. Reinstall AccessSlice, or save the model as "
+            "Orca-Accessible-Wrapper that reads STEP files is missing from this "
+            "installation. Reinstall Orca-Accessible-Wrapper, or save the model as "
             "an STL file in your design program and start from that.")
     obj_path = stl_path.with_suffix(".obj")
     try:
@@ -186,7 +186,7 @@ def write_binary_stl(vertices, triangles, path):
     path = Path(path)
     tmp = path.with_suffix(".stl.part")
     with open(tmp, "wb") as f:
-        f.write(b"AccessSlice mesh of a STEP model".ljust(80, b" "))
+        f.write(b"Orca-Accessible-Wrapper mesh of a STEP model".ljust(80, b" "))
         f.write(struct.pack("<I", len(triangles)))
         pack = struct.Struct("<12fH").pack
         for a, b, c in triangles:

@@ -97,7 +97,7 @@ def second_window_html(name):
 def device_switched_html(name, printer):
     """The handoff page's line after a send switched Studio's Device
     page (only possible while Studio was closed)."""
-    return (f"Before {name} opened, AccessSlice switched its Device page "
+    return (f"Before {name} opened, Orca-Accessible-Wrapper switched its Device page "
             f"to the {printer}, so the send window names the right "
             "printer.")
 
@@ -124,7 +124,7 @@ def device_question_html(name, printer, other):
                   "only watches it. " if other else "")
     return (f"<p>This project is for the {printer}, but {name} is "
             f"already open and its Device page is on {on_now} (as far "
-            "as its saved settings show). AccessSlice can switch the "
+            "as its saved settings show). Orca-Accessible-Wrapper can switch the "
             f"Device page only while {name} is closed: {name} keeps "
             "that choice in memory and writes it back over its "
             "settings file when it exits.</p>"
@@ -136,9 +136,9 @@ def device_question_html(name, printer, other):
 def limits_body_html(name):
     """The honest-limits page's sections - per-slicer facts."""
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
+<p>Orca-Accessible-Wrapper works on the text inside a saved project file. A few
 things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
+tool - Orca-Accessible-Wrapper included - can edit them. This page lists them
 honestly, each with its practical workaround.</p>
 
 <h2>Painted-on supports, seams and colours</h2>
@@ -151,7 +151,7 @@ supports for one object only, restrict them to the build plate, or
 change the overhang angle threshold. For seams, the seam position
 setting (Quality tab) chooses nearest, aligned, back or random without
 any painting. True painted multi-colour needs Studio's GUI; if a
-sighted helper paints once and saves, AccessSlice can still edit
+sighted helper paints once and saves, Orca-Accessible-Wrapper can still edit
 everything else in that project afterwards without disturbing the
 painting.</p>
 <p>Multi-colour without any painting at all: a model designed in
@@ -164,18 +164,18 @@ screen-reader-doable from start to finish.</p>
 <h2>Real AMS filament colours</h2>
 <p>The colours stored in the project are display-only. The colours that
 actually print come from the AMS units, synced inside {name}.
-AccessSlice edits which of the project's filaments each object uses -
+Orca-Accessible-Wrapper edits which of the project's filaments each object uses -
 that part is real - but which AMS slot feeds each filament is chosen
 in {name}'s send window, so filament 1 here can print from AMS slot
 3.</p>
 
 <h2>Which plate gets sliced</h2>
 <p>A multi-plate project does not record a chosen plate in the file;
-the plate is picked at slicing time. AccessSlice states this on the
+the plate is picked at slicing time. Orca-Accessible-Wrapper states this on the
 send page so it is never a surprise.</p>
 
 <h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it does
+<p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it does
 not sculpt or repair meshes. Model fixing belongs in the design tool
 that made the model.</p>
 """

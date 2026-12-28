@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 
-# AccessSlice runtime artefacts that must never be committed
+# Orca-Accessible-Wrapper runtime artefacts that must never be committed
 *.pre-edit-backup.3mf
 config.json
 experiments/viewport-spike/spike.html

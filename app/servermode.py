@@ -1,11 +1,11 @@
-"""servermode.py - AccessSlice as a plain server, with no window.
+"""servermode.py - Orca-Accessible-Wrapper as a plain server, with no window.
 
-    python app/accessslice.py --server                    this machine only
-    python app/accessslice.py --server --host 0.0.0.0     the whole network
+    python app/orca_accessible_wrapper.py --server                    this machine only
+    python app/orca_accessible_wrapper.py --server --host 0.0.0.0     the whole network
 
-For running AccessSlice on one machine (a virtual machine, a computer
+For running Orca-Accessible-Wrapper on one machine (a virtual machine, a computer
 without a screen) and using it from the browser of another. Files stay
-on the machine AccessSlice runs on, so paths are paths over there, and
+on the machine Orca-Accessible-Wrapper runs on, so paths are paths over there, and
 the Browse buttons are left out: their dialog would open on the wrong
 computer.
 
@@ -15,8 +15,6 @@ is run as the slicer. That is why the server listens on this machine
 only until --host says otherwise. Requests that other websites send
 through the user's browser are still refused (server.py, "who is
 asking?").
-
-online.py's background thread is not started here.
 """
 
 import argparse
@@ -34,8 +32,8 @@ ANY_HOST = "0.0.0.0"
 
 def parser():
     p = argparse.ArgumentParser(
-        prog="accessslice",
-        description="Without options: open AccessSlice on this computer.")
+        prog="orca-accessible-wrapper",
+        description="Without options: open Orca-Accessible-Wrapper on this computer.")
     p.add_argument("--server", action="store_true",
                    help="only run the server; open no window or browser")
     p.add_argument("--host", metavar="ADDRESS",
@@ -98,27 +96,27 @@ def run(host=None, port=None, allow_hosts=()):
     try:
         httpd = server.make_server(port, host=host, names=names)
     except OSError as e:
-        print(f"AccessSlice could not listen on {host} port {port}: "
+        print(f"Orca-Accessible-Wrapper could not listen on {host} port {port}: "
               f"{e.strerror or e}.\nIs it already running? --port chooses "
               "another port.", flush=True)
         return 1
     filedialog.enabled = False
-    print("AccessSlice is running. Open one of these in a browser:"
+    print("Orca-Accessible-Wrapper is running. Open one of these in a browser:"
           if host == ANY_HOST else
-          "AccessSlice is running. Open this in a browser:")
+          "Orca-Accessible-Wrapper is running. Open this in a browser:")
     for url in urls(host, port):
         print(f"  {url}")
     if host not in server.LOCAL_HOSTS:
         print("There is no password: anyone who can reach this address "
               "can use it.")
     print("Press Ctrl+C to stop.", flush=True)
-    diagnostics.log(f"AccessSlice {VERSION} started as a server on "
+    diagnostics.log(f"Orca-Accessible-Wrapper {VERSION} started as a server on "
                     f"{host} port {port}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("AccessSlice stopped.")
+        print("Orca-Accessible-Wrapper stopped.")
     finally:
         httpd.server_close()
-        diagnostics.log("AccessSlice server stopped")
+        diagnostics.log("Orca-Accessible-Wrapper server stopped")
     return 0

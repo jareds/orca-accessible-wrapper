@@ -67,9 +67,9 @@ def second_window_html(name):
 
 def limits_body_html(name):
     return f"""
-<p>AccessSlice works on the text inside a saved project file. A few
+<p>Orca-Accessible-Wrapper works on the text inside a saved project file. A few
 things in a {name} project are not stored as text, so no text
-tool - AccessSlice included - can edit them. This page lists them
+tool - Orca-Accessible-Wrapper included - can edit them. This page lists them
 honestly, each with its practical workaround.</p>
 
 <h2>Painted-on supports, seams and colours</h2>
@@ -87,11 +87,11 @@ or save them from {name} itself.</p>
 
 <h2>Which plate gets sliced</h2>
 <p>A multi-plate project does not record a chosen plate in the file;
-the plate is picked at slicing time. AccessSlice states this on the
+the plate is picked at slicing time. Orca-Accessible-Wrapper states this on the
 send page so it is never a surprise.</p>
 
 <h2>Shapes themselves</h2>
-<p>AccessSlice moves, rotates, scales and arranges objects, but it
+<p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it
 does not sculpt or repair meshes. Model fixing belongs in the design
 tool that made the model.</p>
 """

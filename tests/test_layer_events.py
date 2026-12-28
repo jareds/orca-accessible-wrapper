@@ -331,7 +331,7 @@ class TabTests(Case):
                      "Bambu Studio not installed")
 class RealSliceTests(Case):
     """The proof: the real engine pauses and changes filament where
-    AccessSlice says (about a minute)."""
+    Orca-Accessible-Wrapper says (about a minute)."""
 
     def test_pause_and_change_are_in_the_gcode(self):
         s = ProjectSession(self.project)

@@ -1,7 +1,7 @@
 """Tests for step_mesh - STEP models meshed for the slicer engines.
 
 The engines' command lines refuse every STEP file (Bambu Studio 2.9,
-OrcaSlicer, Creality Print - probed 2026-11-27), so AccessSlice meshes
+OrcaSlicer, Creality Print - probed 2026-11-27), so Orca-Accessible-Wrapper meshes
 STEP itself before the merge. The hermetic tests pin the OBJ reader,
 the STL writer and the model-list swap without the CAD kernel; the
 real tests (skipped without cascadio or the slicers) mesh the

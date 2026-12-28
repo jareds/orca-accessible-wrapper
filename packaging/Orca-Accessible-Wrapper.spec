@@ -1,12 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""AccessSlice.spec - the PyInstaller recipe for the packaged program.
+"""Orca-Accessible-Wrapper.spec - the PyInstaller recipe for the packaged program.
 
 Run from the repository root (build.py does this):
 
     python -m PyInstaller --noconfirm --distpath packaging/dist \
-        --workpath packaging/build packaging/AccessSlice.spec
+        --workpath packaging/build packaging/Orca-Accessible-Wrapper.spec
 
-ONE-FOLDER layout (AccessSlice.exe beside an _internal folder) - it
+ONE-FOLDER layout (Orca-Accessible-Wrapper.exe beside an _internal folder) - it
 starts faster than a one-file bundle and draws fewer antivirus false
 positives. No console window: the program is its own window
 (app\appwindow.py). Everything the app reads at run time travels as
@@ -47,7 +47,7 @@ datas += [(str(p), "cascadio")
           if p.is_file()]
 
 a = Analysis(
-    [str(APP / "accessslice_window.py")],
+    [str(APP / "orca_accessible_wrapper_window.py")],
     pathex=[str(APP), str(ROOT / "tools"), str(APP / "backends")],
     binaries=binaries,
     datas=datas,
@@ -70,8 +70,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="AccessSlice",
-    icon=str(ROOT / "packaging" / "accessslice.ico"),
+    name="Orca-Accessible-Wrapper",
+    icon=str(ROOT / "packaging" / "orca-accessible-wrapper.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -87,5 +87,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="AccessSlice",
+    name="Orca-Accessible-Wrapper",
 )

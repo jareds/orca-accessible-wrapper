@@ -1,4 +1,4 @@
-"""studio_config.py - set Bambu Studio's active printer from AccessSlice.
+"""studio_config.py - set Bambu Studio's active printer from Orca-Accessible-Wrapper.
 
 Bambu Studio remembers its currently selected printer, print profile and
 filament presets in %APPDATA%\\BambuStudio\\BambuStudio.conf. The file is
@@ -15,7 +15,7 @@ a config whose checksum does not match, so every edit here recomputes it.
 Editing this file while Studio is CLOSED makes Studio start with the
 chosen printer already selected, so a project saved from it inherits the
 right machine from the beginning - no GUI automation needed, in keeping
-with AccessSlice's edit-text-only philosophy.
+with Orca-Accessible-Wrapper's edit-text-only philosophy.
 
 When the printer changes, the selected print profile and filament
 presets are remapped to the same-named presets of the new printer where
@@ -23,7 +23,7 @@ those exist (e.g. "Bambu PLA Basic @BBL X1C" -> "Bambu PLA Basic
 @BBL H2C"), because Studio's presets are per-printer. Anything without a
 match is left alone for Studio to resolve with its own dialogs.
 
-Everything is stdlib-only, like the rest of AccessSlice.
+Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 """
 
 import hashlib
@@ -123,7 +123,7 @@ def model_name(machine_preset):
     """Machine preset name without the nozzle part.
 
     "Bambu Lab H2C 0.4 nozzle" -> "Bambu Lab H2C". This is the name the
-    device map in AccessSlice's config is keyed by.
+    device map in Orca-Accessible-Wrapper's config is keyed by.
     """
     return re.sub(r"\s+\d+(\.\d+)?\s+nozzle$", "", machine_preset).strip()
 
@@ -225,7 +225,7 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
     Backs the conf up beside itself first, remaps the process and
     filament presets to the new printer, switches the Device-page
     selection when the model's serial is known (device_serials maps
-    "Bambu Lab H2C" -> serial; kept in AccessSlice's config), rewrites
+    "Bambu Lab H2C" -> serial; kept in Orca-Accessible-Wrapper's config), rewrites
     the checksum, and verifies the result parses and checksums
     correctly. The machine preset and the device selection are two
     independent things in Studio, so each is only touched when needed.
@@ -302,7 +302,7 @@ def set_printer(machine_name, slicer_exe, device_serials=None):
 
     # Rebuild the file: JSON with LF endings is what the checksum
     # covers; the file on disk gets CRLF like Studio's own writes.
-    backup = path.with_suffix(".conf.pre-accessslice-backup")
+    backup = path.with_suffix(".conf.pre-orca-accessible-wrapper-backup")
     shutil.copy2(path, backup)
     body_lf = json.dumps(data, indent=4, ensure_ascii=False)
     digest = hashlib.md5(body_lf.encode("utf-8")).hexdigest().upper()

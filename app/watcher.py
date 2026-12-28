@@ -1,6 +1,6 @@
 """watcher.py - notices when a project 3MF is saved into the watched folder.
 
-Used by the guided import flow: AccessSlice opens the slicer, the user
+Used by the guided import flow: Orca-Accessible-Wrapper opens the slicer, the user
 imports a model and saves the project into their projects folder, and the
 moment the file lands here we spot it, so the UI can open it automatically.
 

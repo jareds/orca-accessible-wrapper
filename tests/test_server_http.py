@@ -52,7 +52,7 @@ def setUpModule():
     F.project = support.copy_test_project(projects_dir)
     fake_exe = support.make_fake_studio(F.sandbox)
 
-    # Point AccessSlice's config INTO the sandbox.
+    # Point Orca-Accessible-Wrapper's config INTO the sandbox.
     F.old_config_path = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
     config_store.save({
@@ -149,7 +149,7 @@ class RequestOriginTests(unittest.TestCase):
 
     def test_a_foreign_host_header_is_refused_on_get(self):
         status, _h, body = request("GET", "/", headers={
-            "Host": "accessslice.attacker.example"})
+            "Host": "orca-accessible-wrapper.attacker.example"})
         self.assertEqual(status, 403)
         self.assertIn("Request refused", body)
         self.assertIn("own window", body)
@@ -223,7 +223,7 @@ class EndToEndTests(unittest.TestCase):
     def test_01_home_renders(self):
         status, _headers, body = get("/")
         self.assertEqual(status, 200)
-        self.assertIn("AccessSlice", body)
+        self.assertIn("Orca-Accessible-Wrapper", body)
 
     def test_02_project_pages_redirect_home_without_a_session(self):
         status, headers, _body = get("/project/quality")
@@ -1027,7 +1027,7 @@ class EndToEndTests(unittest.TestCase):
 
         status, _headers, body = get("/project/quality")
         self.assertEqual(status, 200)
-        self.assertIn("changed outside AccessSlice", body)
+        self.assertIn("changed outside Orca-Accessible-Wrapper", body)
         self.assertIn("Reload the file from disk", body)
 
     def test_61_saving_refuses_while_stale(self):
@@ -1052,7 +1052,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("discarded", location)
         status, _headers, body = get("/project/strength")
         self.assertEqual(status, 200)
-        self.assertNotIn("changed outside AccessSlice", body,
+        self.assertNotIn("changed outside Orca-Accessible-Wrapper", body,
                          "the warning must clear after the reload")
         self.assertIn('value="7"', body,
                       "the tab must show the reloaded value")

@@ -258,7 +258,7 @@ class TestEngine(unittest.TestCase):
 class TestCreality73Engine(unittest.TestCase):
     """Creality Print 7.3.3 (2026-12-01) dropped --export-3mf; it
     slices headless only with --cli and writes plain plate_N.gcode.
-    AccessSlice packs that into the .gcode.3mf the rest reads."""
+    Orca-Accessible-Wrapper packs that into the .gcode.3mf the rest reads."""
 
     EXE = r"C:\Program Files\Creality\Creality Print 7.0\CrealityPrint.exe"
 
@@ -383,7 +383,7 @@ class TestLan(unittest.TestCase):
         self.assertEqual(data, b"G28\nG1 X10\n")
 
     def test_cfs_mode_gcode_gets_a_caution_on_the_report(self):
-        # OPEN ISSUE 2026-09-08: a CFS-mode job started from AccessSlice
+        # OPEN ISSUE 2026-09-08: a CFS-mode job started from Orca-Accessible-Wrapper
         # printed only a few dots (the start carries no slot mapping).
         import zipfile as zf
         sandbox = support.make_sandbox()
