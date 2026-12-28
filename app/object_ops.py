@@ -1,12 +1,10 @@
 """object_ops.py - copying, removing and importing objects, and adding
 plates, at the file-format level.
 
-The session (slicer_project.py, prusa_project.py) decides WHAT to do
-and when; this module knows HOW each format stores an object, so the
-same staged change writes correctly into either.
+The session (slicer_project.py) decides WHAT to do
+and when; this module knows HOW the file stores an object.
 
-Bambu family (Bambu Studio, OrcaSlicer, Creality Print, Anycubic
-Slicer Next) - verified against Studio-saved and Creality-saved
+The format OrcaSlicer shares with Bambu Studio, verified against saved
 specimens, 2026-09-08:
 
 - 3D/3dmodel.model holds one <object id="B"> per build object whose
@@ -27,12 +25,7 @@ A copy is a full new object: its own sub-file (the mesh copied with
 new ids and UUIDs), main-file object and item, model_settings block,
 plate membership and assemble lines. Sharing one mesh file between
 two objects would be smaller, but only a full object is known to
-survive every slicer in the family.
-
-PrusaSlicer: meshes sit inline in 3D/3dmodel.model (<object id="N">
-with <mesh>), one <item objectid="N"> each, and
-Metadata/Slic3r_PE_model.config holds one <object id="N"> block with
-its <volume> ranges. There is one bed, so no plates.
+survive OrcaSlicer's own load and save.
 """
 
 import re
@@ -403,61 +396,6 @@ def move_instance_bambu(ms_xml, objectid, plate_id):
     return (ms_xml[:tm.end(1)].rstrip(" ") + "  " + text + "\n  "
             + ms_xml[tm.end(1):])
 
-
-# --------------------------------------------------------------- Prusa
-
-def _prusa_ms_block(ms_xml, objectid):
-    return re.search(r'[ \t]*<object id="' + re.escape(objectid)
-                     + r'"[^>]*>.*?</object>\n?', ms_xml, re.S)
-
-
-def copy_prusa(dst, src, objectid, count, name_fn):
-    """Copy one inline-mesh object `count` times (src may be dst)."""
-    s_model, s_ms = src["model"], src["ms"]
-    model, ms = dst["model"], dst["ms"]
-    src_obj = object_block(s_model, objectid)
-    src_item = item_match(s_model, objectid)
-    src_ms = _prusa_ms_block(s_ms, objectid)
-    if not (src_obj and src_item):
-        raise ProjectError(f"Object {objectid} was not found in the "
-                           "model to copy from.")
-    new_ids = []
-    for k in range(1, count + 1):
-        new_id = str(max(_all_ids(model) + [0]) + 1)
-        obj = re.sub(r'<object id="' + re.escape(objectid) + '"',
-                     f'<object id="{new_id}"', src_obj.group(0), count=1)
-        model = model.replace("</resources>",
-                              obj.rstrip("\n") + "\n </resources>", 1)
-        item = re.sub(r'objectid="\d+"', f'objectid="{new_id}"',
-                      src_item.group(0), count=1)
-        model = model.replace("</build>",
-                              item.rstrip("\n") + "\n </build>", 1)
-        if src_ms:
-            block = re.sub(r'<object id="' + re.escape(objectid) + '"',
-                           f'<object id="{new_id}"', src_ms.group(0), count=1)
-            block = re.sub(r'instances_count="\d+"', 'instances_count="1"',
-                           block)
-            block = re.sub(
-                r'(<metadata type="object" key="name" value=")([^"]*)(")',
-                lambda m: m.group(1) + _xml_attr(name_fn(k)) + m.group(3),
-                block, count=1)
-            ms = ms.replace("</config>", block + "</config>", 1)
-        new_ids.append(new_id)
-    return {"entries": dict(dst["entries"]), "model": model, "ms": ms}, new_ids
-
-
-def remove_prusa(dst, objectid):
-    model, ms = dst["model"], dst["ms"]
-    block = object_block(model, objectid)
-    if block:
-        model = model[:block.start()] + model[block.end():]
-    model = re.sub(_ITEM_RE.format(oid=re.escape(objectid)), "", model)
-    ms = re.sub(r'[ \t]*<object id="' + re.escape(objectid)
-                + r'"[^>]*>.*?</object>\n?', "", ms, flags=re.S)
-    return {"entries": dict(dst["entries"]), "model": model, "ms": ms}
-
-
-# ------------------------------------------------------ shared helpers
 
 def set_item_translation(model_xml, objectid, x, y, z=None):
     """Write an item's translation (world mm); z untouched when None."""

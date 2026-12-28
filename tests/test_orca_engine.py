@@ -1,25 +1,21 @@
-"""Tests for engine_driver - the headless slicing driver (Phase II).
+"""Tests for orca_engine - slicing with OrcaSlicer's own engine.
 
-The fake engine (tests/support.py) mimics the real CLI contract probed
-2026-08-31: result.json in the working directory is the truth (written
-on success AND failure), the printable file appears only on success,
-and the process exit code is meaningless. parse_result is additionally
-tested against the REAL result.json specimens committed in testdata.
+The fake engine (tests/support.py) mimics the command line's contract:
+the exit code says success or failure, the printable file appears only
+on success, and the reason for a failure is in result.json or on the
+last line printed.
 
-One integration test runs the REAL Bambu Studio CLI when it is
-installed (skipped otherwise) - it pins the contract the fakes are
-built on, so a Studio update that changes the CLI is caught by a test,
-not a user.
+One class runs the REAL OrcaSlicer when it is installed (skipped
+otherwise) - it pins the contract the fakes are built on, so an update
+that changes the command line is caught by a test, not a user.
 """
 
-import json
 import shutil
 import sys
 import time
 import unittest
 
 import support
-import engine_driver
 import orca_engine
 
 
@@ -37,11 +33,11 @@ class DriverTests(unittest.TestCase):
         self.project = support.copy_test_project(self.sandbox)
         self.script = support.make_fake_orca_engine(self.sandbox)
         self._orig_build = orca_engine.build_command
-        self._orig_timeout = engine_driver.TIMEOUT_S
+        self._orig_timeout = orca_engine.TIMEOUT_S
 
     def tearDown(self):
         orca_engine.build_command = self._orig_build
-        engine_driver.TIMEOUT_S = self._orig_timeout
+        orca_engine.TIMEOUT_S = self._orig_timeout
         shutil.rmtree(self.sandbox, ignore_errors=True)
 
     def _job(self, behaviour, **kw):
@@ -60,7 +56,7 @@ class DriverTests(unittest.TestCase):
         out = job.output_file()
         self.assertTrue(out and out.is_file())
         self.assertEqual(out.parent.parent.name, "sliced")
-        self.assertTrue((job.out_dir / engine_driver.CLI_LOG_NAME)
+        self.assertTrue((job.out_dir / orca_engine.CLI_LOG_NAME)
                         .is_file())
 
     def test_a_one_plate_copy_is_what_the_engine_gets(self):
@@ -105,6 +101,20 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(job.report["error_string"],
                          "Unsupported 3MF version.")
 
+    def test_the_setting_named_in_the_log_joins_the_reason(self):
+        log = self.sandbox / "log.txt"
+        result = self.sandbox / "result.json"
+        log.write_text("orca-slicer --slice 0\n\nLayer height cannot exceed "
+                       "nozzle diameter.\nrun found error, return -51, "
+                       "exit...\n", encoding="utf-8")
+        result.write_text('{"return_code": -51, "error_string": "There are '
+                          'some incorrect slicing parameters."}',
+                          encoding="utf-8")
+        self.assertEqual(
+            orca_engine.failure_reason(result, log, 205),
+            "There are some incorrect slicing parameters. Layer height "
+            "cannot exceed nozzle diameter.")
+
     def test_a_crash_without_words_is_a_failure(self):
         job = self._job("crash")
         job.wait(30)
@@ -121,7 +131,7 @@ class DriverTests(unittest.TestCase):
         self.assertIn("cancelled", job.describe().lower())
 
     def test_timeout_gives_up_honestly(self):
-        engine_driver.TIMEOUT_S = 2
+        orca_engine.TIMEOUT_S = 2
         job = self._job("hang")
         job.wait(60)
         self.assertEqual(job.status, "timeout")
@@ -151,49 +161,17 @@ class DriverTests(unittest.TestCase):
         sliced = self.project.parent / "sliced"
         for day in range(10, 23):
             (sliced / f"2026-08-{day} run").mkdir(parents=True)
-        engine_driver.prune_runs(self.project, keep=10)
+        orca_engine.prune_runs(self.project, keep=10)
         left = sorted(d.name for d in sliced.iterdir())
         self.assertEqual(len(left), 10)
         self.assertNotIn("2026-08-10 run", left)
         self.assertIn("2026-08-22 run", left)
 
 
-class ParseResultTests(unittest.TestCase):
-    """parse_result against the REAL result.json specimens captured
-    from Bambu Studio 2.8.2 on 2026-08-31 (committed in testdata)."""
-
-    def _load(self, name):
-        raw = json.loads((support.REPO_ROOT / "testdata" / name)
-                         .read_text(encoding="utf-8"))
-        return engine_driver.parse_result(raw)
-
-    def test_the_real_success_specimen(self):
-        r = self._load("bambu-slice-result-success.json")
-        self.assertTrue(r["ok"])
-        self.assertEqual(len(r["plates"]), 1)
-        plate = r["plates"][0]
-        self.assertAlmostEqual(plate["time_s"], 10502.27, places=1)
-        self.assertEqual(len(plate["filaments"]), 1)
-        self.assertEqual(plate["filaments"][0]["slot"], 2)
-        self.assertAlmostEqual(plate["filaments"][0]["grams"], 37.87,
-                               places=2)
-        # Features come sorted biggest first; Travel tops this one.
-        self.assertEqual(plate["features"][0][0], "Travel")
-        self.assertEqual(plate["objects"][0]["name"], "blind-Benchy.stl")
-        self.assertEqual(r["warnings"], [])
-
-    def test_the_real_failure_specimen(self):
-        r = self._load("bambu-slice-result-failure.json")
-        self.assertFalse(r["ok"])
-        self.assertEqual(r["return_code"], -2)
-        self.assertIn("Invalid parameters", r["error_string"])
-        self.assertEqual(r["plates"], [])
-
-
 class FriendlyDurationTests(unittest.TestCase):
 
     def test_words_never_clock_faces(self):
-        fd = engine_driver.friendly_duration
+        fd = orca_engine.friendly_duration
         self.assertEqual(fd(1), "1 second")
         self.assertEqual(fd(45), "45 seconds")
         self.assertEqual(fd(90), "2 minutes")

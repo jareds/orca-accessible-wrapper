@@ -4,8 +4,7 @@ From OrcaSlicer 2.5 a release ships no profile JSON: each vendor's
 system presets come as one binary file, <vendor>.opc, in the install's
 resources\\profiles\\ and (after the first start or a profile update)
 in %APPDATA%\\OrcaSlicer\\system\\. This module reads one into the same
-shape the JSON files had, so profiles.py's merge logic, preset lists
-and key scopes work unchanged.
+shape the JSON files had, so orca_presets.py treats both alike.
 
 Written for Orca-Accessible-Wrapper from the format as OrcaSlicer's
 src/libslic3r/PresetCacheFormat.cpp defines it (cache version 2), and
@@ -36,11 +35,9 @@ OpcError rather than misread: the format belongs to OrcaSlicer and may
 change in a later release.
 """
 
-import functools
 import math
 import struct
 import zlib
-from pathlib import Path
 
 MAGIC = b"ZCRO"
 SUPPORTED_VERSION = 2
@@ -279,97 +276,3 @@ def parse(data, expected_vendor=None):
                        "understand after its presets.")
     return {"vendor": vendor, "version": vendor_version,
             "models": models, "presets": presets}
-
-
-@functools.lru_cache(maxsize=16)
-def _load_cached(path_str, mtime_ns, size):
-    return parse(Path(path_str).read_bytes(), Path(path_str).stem)
-
-
-def load(path):
-    """parse() a file on disk, cached until the file changes."""
-    p = Path(path)
-    try:
-        st = p.stat()
-    except OSError as e:
-        raise OpcError(f"The preset file {p.name} could not be read: {e}")
-    try:
-        return _load_cached(str(p), st.st_mtime_ns, st.st_size)
-    except OSError as e:
-        raise OpcError(f"The preset file {p.name} could not be read: {e}")
-
-
-# ------------------------------------------------------------ library
-
-# Bookkeeping the .opc adds on top of the JSON's (profiles.META_KEYS).
-_OPC_META = {"includes", "renamed_from", "sub_path"}
-
-
-class OpcLibrary:
-    """A slicer's system presets across its installed .opc files.
-
-    paths: the files in lookup order (the slicer's own vendors first).
-    A preset's "inherits" and "includes" may name a preset in another
-    file of the same slicer (Orca's Custom filaments build on
-    OrcaFilamentLibrary's "Generic ... @System"), so every lookup
-    searches all of them.
-    """
-
-    def __init__(self, paths):
-        self.paths = [Path(p) for p in paths]
-
-    def _libs(self):
-        """Each file decoded, one at a time and only as far as needed
-        (load() caches them until they change)."""
-        for path in self.paths:
-            yield load(path)
-
-    def find(self, scope, name):
-        for lib in self._libs():
-            preset = lib["presets"][scope].get(name)
-            if preset is not None:
-                return preset
-        return None
-
-    def names(self, scope):
-        """Instantiable preset names of one scope, sorted."""
-        names = set()
-        for lib in self._libs():
-            for name, preset in lib["presets"][scope].items():
-                if preset.get("instantiation", "").lower() == "true":
-                    names.add(name)
-        return sorted(names)
-
-    def layers(self, scope, name, meta_keys, _depth=0):
-        """A system preset merged with everything it builds on: its
-        "inherits" parent first, then each "includes" entry in order,
-        then its own values (OrcaSlicer's layering). Bookkeeping keys
-        are dropped. Raises KeyError naming a missing preset."""
-        if _depth > 10:
-            raise RecursionError(f"Inheritance chain too deep for {name}.")
-        preset = self.find(scope, name)
-        if preset is None:
-            raise KeyError(name)
-        merged = {}
-        if preset.get("inherits"):
-            merged.update(self.layers(scope, preset["inherits"],
-                                      meta_keys, _depth + 1))
-        for include in preset.get("includes") or []:
-            merged.update(self.layers(scope, include, meta_keys,
-                                      _depth + 1))
-        for key, value in preset.items():
-            if key not in meta_keys and key not in _OPC_META:
-                merged[key] = value
-        return merged
-
-    def scopes(self, meta_keys):
-        """{key: scope} from every preset - machine and filament last,
-        so they win ties (see profiles._scopes_from_library)."""
-        found = {}
-        for scope in ("process", "machine", "filament"):
-            for lib in self._libs():
-                for preset in lib["presets"][scope].values():
-                    for key in preset:
-                        if key not in meta_keys and key not in _OPC_META:
-                            found[key] = scope
-        return found

@@ -5,8 +5,7 @@
 #   mise install
 #   mise run bootstrap
 #
-# On Windows, then open each slicer once so it writes its preset
-# folders. On Linux see docs/linux-development.md.
+# On Linux see docs/linux-development.md.
 
 [settings]
 # The ready-built Python, also where mise is set to compile everything
@@ -34,11 +33,11 @@ run_windows = "uv pip install --upgrade cascadio pywebview pyinstaller"
 description = "Linux: download OrcaSlicer into .tools and check that it runs"
 run = "python scripts/install_orca_linux.py"
 
-[tasks."setup:slicers"]
-description = "Windows: install the slicers and Inno Setup with winget (run elevated)"
+[tasks."setup:orca-windows"]
+description = "Windows: install OrcaSlicer and Inno Setup with winget (run elevated)"
 shell = "powershell -NoProfile -Command"
 run = '''
-$ids = 'Bambulab.Bambustudio', 'Prusa3D.PrusaSlicer', 'Creality.CrealityPrint', 'SoftFever.OrcaSlicer', 'JRSoftware.InnoSetup'
+$ids = 'SoftFever.OrcaSlicer', 'JRSoftware.InnoSetup'
 foreach ($id in $ids) {
   winget list --id $id -e --accept-source-agreements | Out-Null
   if ($LASTEXITCODE -eq 0) { Write-Host "$id is already installed"; continue }
@@ -48,15 +47,10 @@ foreach ($id in $ids) {
 }
 '''
 
-[tasks."upgrade:slicers"]
-description = "Windows: upgrade everything winget manages to the latest version"
-shell = "powershell -NoProfile -Command"
-run = "winget upgrade --all --silent --accept-package-agreements --accept-source-agreements"
-
 [tasks.bootstrap]
-description = "Python packages and OrcaSlicer (Windows: every slicer and Inno Setup)"
+description = "Python packages and OrcaSlicer (Windows: Inno Setup too)"
 run = ["mise run setup", "mise run setup:orca"]
-run_windows = ["mise run setup", "mise run setup:slicers"]
+run_windows = ["mise run setup", "mise run setup:orca-windows"]
 
 # --- Running ----------------------------------------------------------
 

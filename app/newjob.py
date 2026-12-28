@@ -1,23 +1,22 @@
-"""newjob.py - create a project straight from a model file (Phase II).
+"""newjob.py - build a project from a model file, without OrcaSlicer's
+window.
 
-The one screen the old flow could not skip was Bambu Studio's import
-dialog. This module removes it: a new print job starts from a model
-file (STL and friends) picked inside Orca-Accessible-Wrapper, no slicer GUI.
+Two ways, one result:
 
-How it works - the donor-merge design (probed 2026-08-31, log entry):
+- From presets, the first time a printer is used: the printer's own
+  default print profile and filament (orca_presets.default_presets) are
+  written out fully resolved, and the engine builds the project from
+  them (--load-settings, --load-filaments). It wants the header keys
+  type, name, from, instantiation and compatible_printers in each file,
+  and leaves the model half in the bed, so it is set down afterwards.
+- From the newest project saved for that printer (the "donor"), so a
+  new job starts with the settings the last one ended with. Given a
+  project first and model files after it, `--allow-newer-file --arrange
+  1 --export-3mf out.3mf donor.3mf model.stl` writes a new project with
+  the donor's settings.
 
-- The engine's own settings loading is BROKEN upstream for H2-series
-  printers: any project the CLI builds from --load-settings JSONs
-  refuses to slice (rc -66, "Some filaments cannot be mapped"), no
-  matter what map keys or flags are supplied. A project SAVED by
-  Studio slices fine.
-- But the CLI happily MERGES: given a Studio-saved project FIRST and
-  model files after it ("File list order... 3mf in the first place"),
-  `--allow-newer-file --arrange 1 --export-3mf out.3mf donor.3mf
-  model.stl` writes a new project whose project_settings are the
-  donor's nearly verbatim - and THAT project slices (proven for the
-  H2C end to end). Without --allow-newer-file the CLI dies on its own
-  version check before writing result.json.
+About the second way:
+
 - A donor stripped to ZERO objects is refused by the engine's parser,
   so the donor keeps its objects through the merge and Orca-Accessible-Wrapper
   removes them afterwards, leaving only the new model.
@@ -32,12 +31,6 @@ How it works - the donor-merge design (probed 2026-08-31, log entry):
   are removed afterwards. A count that does not match stops the
   build with a plain message instead of opening a wrong project.
 
-So: find a donor project for the chosen printer, merge, remove the
-donor's objects, centre what remains with the app's own arrange, and
-open. Every new job inherits a known-good, Studio-blessed settings
-base for that printer. If no donor exists yet, the guided Studio
-round-trip runs once - and its saved project becomes the donor for
-every job after it.
 """
 
 import json
@@ -49,16 +42,18 @@ import zipfile
 from pathlib import Path
 
 import build_job
+import geometry
+import orca_engine
+import orca_presets
 import step_mesh
 from slicer_project import ProjectError, ProjectSession
 import edit_bambu_3mf as engine  # noqa: E402 (slicer_project adds tools/)
 
-# Model formats Bambu Studio's importer takes; STL is the proven one.
+# Model formats OrcaSlicer's importer takes; STL is the proven one.
 MODEL_SUFFIXES = {".stl", ".step", ".stp", ".obj"}
 
-# As long as a slice may take (engine_driver.TIMEOUT_S): PrusaSlicer
-# needs about five minutes just to import a 23-million-triangle STL
-# (Skyward Dragon, 2026-09-25), and the old 300 s stopped it.
+# As long as a slice may take (orca_engine.TIMEOUT_S): importing a model
+# of tens of millions of triangles alone takes minutes.
 MERGE_TIMEOUT_S = 60 * 60
 
 # How often a merge that crashed without any result is run again.
@@ -150,7 +145,7 @@ def mark_objects(project_path):
     """Rename every object in a project to DONOR_MARKER + its id.
 
     Works on the object-level name in Metadata/model_settings.config
-    (the name Studio and Orca-Accessible-Wrapper show); an object without one gets
+    (the name OrcaSlicer and this app show); an object without one gets
     one. Returns how many objects were marked.
     """
     entries = engine.load_entries(project_path)
@@ -210,8 +205,9 @@ def create_project(exe, donor_path, model_paths, target_path):
             raise ProjectError(
                 f"Orca-Accessible-Wrapper could read only {donor_count} of the "
                 f"{in_donor} objects in {donor_path.name}, so it cannot "
-                "build on that project safely. Use the guided way "
-                "further down the Start page, and please report it.")
+                "build on that project safely. Move it out of the "
+                "projects folder to start from OrcaSlicer's own presets "
+                "instead, and please report it.")
 
         # The engine's command line refuses every STEP file (see
         # step_mesh), so STEP models go in as Orca-Accessible-Wrapper's own mesh.
@@ -243,27 +239,23 @@ def create_project(exe, donor_path, model_paths, target_path):
                 raise ProjectError(
                     "The slicer engine was still building the project "
                     f"after {MERGE_TIMEOUT_S // 60} minutes and was "
-                    "stopped. Try again, or use the guided way further "
-                    "down the Start page.")
+                    "stopped. A very detailed model can be too big to "
+                    "build; one with fewer triangles builds faster.")
             except OSError as e:
                 raise ProjectError(
                     f"The slicer engine could not be started ({e}). "
                     "Check the slicer path on the Settings page.")
-            # The exe is a GUI-subsystem binary: result.json is the
-            # truth. None at all means the engine crashed before its
-            # end (0xC0000409, about one merge in four on Studio 2.9 -
-            # measured 2026-11-09); the very same command then works,
-            # so it is simply run again.
+            # A result.json tells how it went. None at all, with a non-zero
+            # exit code, means the engine crashed before its end; the
+            # very same command then usually works, so it is run again.
             try:
                 result = json.loads((staging / "result.json")
                                     .read_text(encoding="utf-8"))
                 break
             except (OSError, ValueError):
                 result = None
-            # OrcaSlicer's command line writes no result.json at all
-            # (2.5.4, 2026-12-22: exit code 0 and the project written,
-            # every run). There, a clean exit with the project file is
-            # the success; a crash still exits non-zero.
+            # A successful build writes no result.json (2.5.4,
+            # 2026-12-22): a clean exit with the project file is it.
             if proc.returncode == 0 and (staging / out_name).is_file():
                 result = {"return_code": 0}
                 break
@@ -271,8 +263,9 @@ def create_project(exe, donor_path, model_paths, target_path):
             raise ProjectError(
                 "The slicer engine stopped unexpectedly "
                 f"{MERGE_ATTEMPTS} times in a row while building the "
-                "project, without saying why. Try again, or use the "
-                "guided way further down the Start page.")
+                "project, without saying why. Try again; if it keeps "
+                "happening, open the model in OrcaSlicer to see whether "
+                "it can be read there.")
         if result.get("return_code") != 0:
             raise ProjectError(
                 "The slicer engine could not build the project. Its "
@@ -281,8 +274,7 @@ def create_project(exe, donor_path, model_paths, target_path):
         if not made.is_file():
             raise ProjectError(
                 "The slicer engine reported success but wrote no "
-                "project file. Try again, or use the guided way "
-                "further down the Start page.")
+                "project file. Try again.")
 
         build_job.stage("Checking the built project.")
         donor_ids = [o["id"] for o in ProjectSession(made).objects()
@@ -293,9 +285,10 @@ def create_project(exe, donor_path, model_paths, target_path):
                 f"while building ({donor_count} went in, "
                 f"{len(donor_ids)} came out recognisable), so "
                 "Orca-Accessible-Wrapper cannot tell them apart from your model "
-                "and stopped rather than open a mixed project. Use "
-                "the guided way further down the Start page for this "
-                "model, and please report it.")
+                "and stopped rather than open a mixed project. Move "
+                f"{donor_path.name} out of the projects folder to start "
+                "from OrcaSlicer's own presets instead, and please "
+                "report it.")
         remove_objects(made, donor_ids)
 
         # The merge leaves a centred model that nearly fills the plate
@@ -343,6 +336,136 @@ def build_merge_command(exe, donor_path, models, out_name):
     return [str(exe), "--allow-newer-file", "--arrange", "1",
             "--export-3mf", out_name, str(donor_path)] \
         + [str(m) for m in models]
+
+
+def build_from_presets_command(exe, machine_json, process_json,
+                               filament_json, models, out_name):
+    """The CLI invocation (split out so tests can stand in a fake)."""
+    return [str(exe), "--load-settings", f"{machine_json};{process_json}",
+            "--load-filaments", str(filament_json), "--arrange", "1",
+            "--export-3mf", out_name] + [str(m) for m in models]
+
+
+def _write_preset(folder, exe, scope, name, printer):
+    """One preset, fully resolved, as a file the engine loads."""
+    data = orca_presets.resolve_preset(exe, scope, name)
+    if not data.get("default_filament_colour", True):
+        # An empty list here (Cubicon, 2.5.4) crashes the command line.
+        del data["default_filament_colour"]
+    data.update({"type": scope, "name": name, "from": "system",
+                 "instantiation": "true"})
+    if scope == "machine":
+        # Without these the built project does not say which printer it
+        # is for.
+        data.update(orca_presets.preset_meta(
+            exe, scope, name, keys=("printer_model", "printer_variant")))
+    else:
+        data["compatible_printers"] = [printer]
+    path = folder / f"{scope}.json"
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return path
+
+
+def create_from_presets(exe, printer, model_paths, target_path):
+    """Create target_path from the models, on OrcaSlicer's own presets
+    for this printer. Returns plain-language notes; raises ProjectError.
+    """
+    target = Path(target_path)
+    models = [Path(m) for m in model_paths]
+    process, filament = orca_presets.default_presets(exe, printer)
+    if not process or not filament:
+        raise ProjectError(
+            f"OrcaSlicer has no print profile or no filament for {printer}, "
+            "so a project cannot be built for it. Save one project for this "
+            "printer from OrcaSlicer into the projects folder first.")
+    staging = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-newjob-"))
+    try:
+        try:
+            files = [_write_preset(staging, exe, scope, name, printer)
+                     for scope, name in (("machine", printer),
+                                         ("process", process),
+                                         ("filament", filament))]
+        except orca_presets.ProfileError as e:
+            raise ProjectError(str(e))
+        if any(step_mesh.is_step(m) for m in models):
+            build_job.stage("Turning the STEP file into a mesh the "
+                            "slicer's engine can read.")
+        engine_models = step_mesh.meshable_models(models, staging)
+        out_name = "built.3mf"
+        cmd = build_from_presets_command(exe, *files, engine_models, out_name)
+        build_job.stage("OrcaSlicer is reading the model and building the "
+                        "project.")
+        log_path = staging / "engine.log"
+        try:
+            with open(log_path, "wb") as log:
+                # The first line is the command, as in a slice's log.
+                log.write((" ".join(cmd) + "\n").encode("utf-8"))
+                log.flush()
+                proc = build_job.run(
+                    cmd, cwd=str(staging), stdout=log,
+                    stderr=subprocess.STDOUT, timeout=MERGE_TIMEOUT_S,
+                    stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise ProjectError(
+                "OrcaSlicer's engine was still building the project after "
+                f"{MERGE_TIMEOUT_S // 60} minutes and was stopped. A very "
+                "detailed model can be too big to build; one with fewer "
+                "triangles builds faster.")
+        except (OSError, subprocess.SubprocessError) as e:
+            raise ProjectError(
+                "OrcaSlicer's engine could not be run to build the project "
+                f"({e}). Check the program path in Settings.")
+        built = staging / out_name
+        if proc.returncode != 0 or not built.is_file():
+            reason = orca_engine.failure_reason(
+                staging / "result.json", log_path, proc.returncode)
+            raise ProjectError(
+                f"OrcaSlicer's engine did not build the project: {reason}")
+        build_job.stage("Setting the model down on the plate and checking "
+                        "the project.")
+        entries = engine.load_entries(built)
+        entries[engine.MODEL_ENTRY] = set_objects_down(
+            entries[engine.MODEL_ENTRY].decode("utf-8"), entries
+        ).encode("utf-8")
+        engine.save_entries(target, entries)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    problems = engine.verify(target, list(entries.keys()))
+    if not problems:
+        try:
+            ProjectSession(target)
+        except ProjectError as e:
+            problems.append(str(e))
+    if problems:
+        target.unlink(missing_ok=True)
+        raise ProjectError("The built project failed its check and was not "
+                           "kept: " + "; ".join(problems))
+    names = ", ".join(m.name for m in models)
+    return [f"Created {target.name} from {names} on OrcaSlicer's own "
+            f"presets for {printer} ({process}, {filament}), arranged on "
+            "the plate."]
+
+
+def set_objects_down(model_xml, entries):
+    """Every build item's transform adjusted so its mesh rests on the
+    plate (z of the lowest point = 0). Items whose mesh cannot be read
+    are left alone."""
+    def fix(m):
+        objectid = m.group("objectid")
+        nums = [float(v) for v in m.group("transform").split()]
+        if len(nums) != 12:
+            return m.group(0)
+        shape = geometry.shape_of_object(model_xml, entries, objectid)
+        if not shape:
+            return m.group(0)
+        low = min(geometry.transform_point(nums, v)[2] for v in shape[0])
+        if abs(low) < 0.01:
+            return m.group(0)
+        nums[11] -= low
+        text = " ".join(engine.fmt_num(v) for v in nums)
+        return (m.group(0)[:m.start("transform") - m.start()]
+                + text + m.group(0)[m.end("transform") - m.start():])
+    return engine.ITEM_RE.sub(fix, model_xml)
 
 
 def unique_target(projects_dir, model_path):

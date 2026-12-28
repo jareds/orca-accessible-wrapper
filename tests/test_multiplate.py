@@ -269,7 +269,7 @@ class EmptyPlateTests(TwoPlateCase):
         self.assertIn("no empty plates", s.remove_empty_plates()[0])
 
     def test_the_slice_page_offers_the_removal(self):
-        html = webui.render_slice(self.session(), "Bambu Studio", False)
+        html = webui.render_slice(self.session(), False)
         self.assertIn("/project/remove-empty-plates", html)
         self.assertIn("Plate 2 is empty", html)
         placement = webui.render_placement_tab(self.session())
@@ -367,7 +367,7 @@ class UnplacedObjectTests(TwoPlateCase):
         html = webui.render_placement_tab(self.session())
         self.assertIn("/project/place-unplaced", html)
         self.assertIn("Put the objects on their plates", html)
-        page = webui.render_slice(self.session(), "Bambu Studio", False)
+        page = webui.render_slice(self.session(), False)
         self.assertIn("/project/place-unplaced", page)
 
     def test_the_one_plate_copy_finds_it_on_its_plate(self):
@@ -419,7 +419,7 @@ class RenderingTests(TwoPlateCase):
         self.assertIn("on plate 2", html)
 
     def test_slice_page_mentions_the_plate_choice(self):
-        html = webui.render_slice(self.session(), "Bambu Studio", False)
+        html = webui.render_slice(self.session(), False)
         self.assertIn("Which plate to slice", html)
         self.assertIn("All plates", html)
         self.assertIn("Plate 2 is empty", html)

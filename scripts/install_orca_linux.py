@@ -90,7 +90,7 @@ def missing_libraries(program):
 def main():
     if sys.platform != "linux":
         raise SystemExit("This is for Linux; on Windows use "
-                         "mise run setup:slicers.")
+                         "mise run setup:orca-windows.")
     machine = platform.machine()
     if machine not in FILES:
         raise SystemExit(f"OrcaSlicer has no Linux build for {machine}.")

@@ -168,40 +168,6 @@
       });
     });
 
-  /* ------------------------------------------- settings: slicer */
-
-  // Choosing another slicer swaps the program path field to THAT
-  // slicer's path (last saved, else found in its standard place; the
-  // server put it on the radio as data-exe) and says so in the note
-  // above the field, which is a polite live region. Without script
-  // the save makes the same swap. The field is only replaced when it
-  // still holds a known slicer's path, never a hand-typed one.
-  var exeField = document.getElementById("slicer_exe");
-  var slicerRadios = document.querySelectorAll('input[name="slicer"]');
-  if (exeField && slicerRadios.length) {
-    var knownPaths = [];
-    slicerRadios.forEach(function (r) {
-      if (r.getAttribute("data-exe")) knownPaths.push(r.getAttribute("data-exe"));
-    });
-    slicerRadios.forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        if (!radio.checked) return;
-        var path = radio.getAttribute("data-exe") || "";
-        var name = radio.getAttribute("data-name") || "the slicer";
-        var current = exeField.value.trim();
-        if (current && knownPaths.indexOf(current) === -1) return;
-        exeField.value = path;
-        var note = document.getElementById("exe-note");
-        if (note) {
-          note.textContent = path
-            ? "Path switched to " + name + " at " + path + "."
-            : "Orca-Accessible-Wrapper did not find " + name + " in its standard " +
-              "install places - type the full path to its program.";
-        }
-      });
-    });
-  }
-
   /* ------------------------------------------ building-screen poll */
 
   // The new-job build's progress page: the slicing page's rhythm -

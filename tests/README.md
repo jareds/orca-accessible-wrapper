@@ -7,13 +7,12 @@ Run everything from the project root:
 No extra packages are needed - the suite is stdlib-only, like the app.
 The STEP checks (test_step_mesh.py) mesh real STEP files only when
 cascadio is installed (`pip install cascadio`) and are skipped otherwise.
-The real-slicer integration checks run when those slicers are
-installed, so the whole run takes several minutes.
+The checks against the real OrcaSlicer run when it is installed.
 
 ## What the suite guarantees
 
 - **The engine** (`test_engine.py`): 3MF zip round-trips, forward-slash
-  entry names (backslash names corrupt the file for Bambu Studio), and
+  entry names (backslash names corrupt the file for the slicer), and
   structural verification that really catches broken JSON, broken XML,
   and missing entries.
 - **The session** (`test_project_session.py`): opening and reading the
@@ -27,9 +26,20 @@ installed, so the whole run takes several minutes.
   really exists in the test project (typo guard), control typing
   (checkboxes only for known booleans), and the Studio-verified tab
   placements.
-- **The profile library** (`test_profiles.py`): preset listing,
-  inheritance resolution, and key-scope classification - both learned
-  from a library and via the no-library fallback heuristic.
+- **The preset library** (`test_orca_presets.py`, `test_orca_opc.py`):
+  every shipped maker's printers listed, inheritance resolved through a
+  preset's own file first, the presets that fit a printer (by list and
+  by condition), stand-ins for defaults that do not fit, the user's own
+  presets, key scopes, both of OrcaSlicer's library layouts, and - with
+  OrcaSlicer installed - usable presets for every one of its printers.
+- **OrcaSlicer's program** (`test_orca_program.py`): its settings folder
+  and which versions are announced as unverified.
+- **Slicing** (`test_orca_engine.py`): the job against a fake engine -
+  success, failure reasons, cancel, timeout, pruning - and the real one
+  when it is installed.
+- **Setup and printers** (`test_printers.py`): the first run from setup
+  to the printer list to the tour, wrong programs refused, the list by
+  maker and by search, adding and removing, and the Start page.
 - **Backups** (in the session and HTTP suites): every save keeps the
   version it replaced, retention prunes to the newest ten, restore
   swaps the file back (proven on disk), the restore is itself backed
@@ -62,15 +72,12 @@ installed, so the whole run takes several minutes.
   block for objects without one), companion infill keys stage and
   remove together, globals and the preset-diff bookkeeping stay
   untouched, and the written lines match Studio's own format.
-- **Version cautions** (`test_compat.py` and friends): verified Studio
-  versions stay quiet, unverified ones warn without refusing, and
-  unparseable ones stay quiet while the structural checks still guard.
 - **Edge projects** (`test_edge_projects.py`): multi-object,
   empty-plate, multi-plate, odd-list-shape, future-key, unicode-name,
   and broken-archive projects all open (or refuse in a friendly way),
   render every page, and stay editable where that makes sense.
 - **The stale-file guard** (in the session and HTTP suites): an
-  outside save (Bambu Studio rewriting the open 3MF) is detected,
+  outside save (OrcaSlicer rewriting the open 3MF) is detected,
   saving/restoring/sending refuse while stale and the outside version
   survives untouched, the warning banner appears and clears, and
   reload picks up the disk truth while naming the staged changes it
@@ -85,45 +92,20 @@ installed, so the whole run takes several minutes.
 - **Pre-flight warnings** (`test_preflight.py`): the supports check
   built 2026-09-02 - overhang measuring on synthetic boxes (resting,
   floating, tilted against two thresholds, scaled), the three real
-  projects from three printers through both backends (the H2C Benchy
+  projects from three printers (the H2C Benchy
   with staged edits, the X1C cane's per-object override, the K2 Plus
-  Dodecagon via Creality Print), honest silence for a missing mesh,
+  Dodecagon), honest silence for a missing mesh,
   the rule-of-thumb fallback for an unreadable threshold, the cache,
   and the Slice-and-send page over HTTP in all three states. Plus
   the head-crash class for by-object printing: convex outlines and
   the gap between them, two Benchies on the H2C in every layout
   (rod band, clearance radius, lid limit, the print-last wording,
   separate plates, missing numbers) and the K2 Plus Dodecagon
-  through Creality Print with the older clearance-radius spelling.
+  with the older clearance-radius spelling.
   And the cheap set: floating and sunk objects (auto-orient setting
   them down, over HTTP too), taller than the printer, the real
   cane's tiny foot with the brim-dependent fix and raft exemption,
   spiral vase with two objects on a plate.
-- **Print monitoring** (`test_printer_monitor.py`): the K family's
-  state codes as phases (unknown codes never guessed), /api/printer
-  over HTTP against the fake K2 (running, finished, stopped, a
-  vanished printer said in words), and the printer page carrying the
-  live region only while a job runs.
-- **The PrusaSlicer backend** (`test_prusa_backend.py`): the second
-  project format - the INI-style settings entry round-tripping byte
-  for byte with per-extruder values in three spellings, the model
-  config's object lines, the vendor bundle with multi-parent
-  inheritance and the installed-models filter, user presets, key
-  scopes; the session on the committed Core One project and on a
-  real 2.9.4-saved five-tool tile (settings, lists, overrides,
-  transforms, presets, the infill question, refusals and cautions);
-  the engine on binary and ASCII G-code and refusals; the project
-  builder from presets and from a donor; pre-flight through the
-  Prusa key table; every editor page over HTTP plus a fake slice to
-  a report; and a real build-and-slice when PrusaSlicer is installed.
-- **OrcaSlicer and Anycubic Slicer Next** (`test_orca_family.py`): the
-  shared Orca-family backend - identities and registration, version
-  stamps (Orca's own metadata, Anycubic's Bambu-compatible string,
-  silence for another program's), the library over installed vendors
-  and without a config folder, the committed specimens, the builder
-  from presets with objects set down on the plate, preset lists by
-  both naming conventions, every editor page over HTTP plus a fake
-  slice, and real builds and slices with both programs installed.
 - **The design system** (`test_design.py`): WCAG contrast of every
   text-on-background pair the stylesheet uses, computed for the light
   AND the dark theme (4.5:1 text, 3:1 control boundaries and the
@@ -138,17 +120,13 @@ installed, so the whole run takes several minutes.
   extruder, the mesh blob's header and triangles match the parsed
   mesh and are packed once; two-plate projects (only the shown plate
   carries meshes, a staged move-to-plate moves the object in the
-  view, the plate chooser); a PrusaSlicer project draws the same
-  way; the Placement page hides the canvas from screen readers while
+  view, the plate chooser); the Placement page hides the canvas from screen readers while
   keeping every operation a real control; the routes and the
   vendored Three.js over HTTP; and, when the private 36-plate
   specimen is on this machine, that the page renders without reading
   a mesh and one plate's shapes are ready in seconds.
-- **The sliced preview** (`test_toolpath.py`): PrusaSlicer's binary
-  G-code decoded (heatshrink and MeatPack on hand-made vectors, then
-  the real Core One output matching the engine's own ASCII export
-  move for move), the parse of real Bambu Studio and PrusaSlicer
-  output (layers, heights, feature kinds in both naming schemes,
+- **The sliced preview** (`test_toolpath.py`): the parse of real sliced
+  output in both comment styles (layers, heights, feature kinds,
   arcs as chords, wipes and travel never counted as extrusion, layer
   start times from M73), the binary payload's layout with and
   without travel, the spoken facts and the layer sentence, plate
@@ -156,8 +134,7 @@ installed, so the whole run takes several minutes.
   with failure in words, and the page over HTTP in all its states
   (no slice yet, preparing with self-refresh, ready with real
   controls and the canvas hidden, a chosen layer without JavaScript,
-  the report's link, a PrusaSlicer binary output, an unreadable
-  file).
+  the report's link, a plain G-code file, an unreadable file).
 - **The whole app over HTTP** (`test_server_http.py`): every editor
   page renders with its jump heading, staging and both question flows
   work end to end, save returns to the right page and the file on disk
@@ -176,41 +153,25 @@ installed, so the whole run takes several minutes.
   back to the browser with the reason, `--serve` runs headless. The
   window itself is never opened: a stand-in function plays the user.
 - **Copies, removal, add a model, new plates** (`test_object_ops.py`):
-  full-object copies in the Bambu family and inline copies in
-  PrusaSlicer, structure and verification, numbering, removal with
+  full-object copies, structure and verification, numbering, removal with
   cleanup and the last-object guard, a new plate with a reliable
   grid, objects following their plate when the grid grows, the spill
   onto new plates, the honest arrange message, add-model through the
   fake engines with staging cleanup, and the Placement routes.
 - **The tour** (`test_tour.py`): on every page and after the first
   setup only, and every editor tab's link to its section.
-- **The setup wizard** (`test_wizard.py`): a first run landing in
-  it, only the four printers tested in the house called tested, each
-  printer's steps one page at a time (one h1, labelled fields), the
-  folders step saving like Settings and refusing a wrong program, the
-  network step filled in from PrusaSlicer's physical printer, saving
-  the address and password only after a stand-in printer answered,
-  skippable, the project step reading each project's printer from
-  the 3MF, Finish leading into the tour, and the links from Settings,
-  Home and the tour.
-- **Switching slicers on Settings** (`test_settings_switch.py`): the
-  per-slicer path memory, the old slicer's path in the field replaced
-  by the new slicer's remembered or detected path at save, a typed
-  path kept, an unfindable slicer refused without saving, and every
-  slicer's path on its radio for the live swap.
 - **The signing step** (`test_packaging_signing.py`): the build
   script's code-signing command from a local configuration - unsigned
   without one, the digest / timestamp / certificate arguments, Inno
   Setup's spelling of the same command, bad configurations refused;
   signtool is never run.
 - **No terminal window** (`test_noconsole.py`): the no-window flag
-  for console helpers (the PrusaSlicer engine, tasklist,
-  powershell), a real launch accepting it, and a read of every app
+  for console helpers (such as powershell), a real launch accepting it, and a read of every app
   source file proving each subprocess call passes it.
 - **The packaged program** (`test_packaged.py`): the built
   `Orca-Accessible-Wrapper.exe` (from `packaging\build.py`) started headless with
   a sandboxed `%APPDATA%` and driven over HTTP - every runtime file
-  shipped, every backend on the setup page, a project opened through
+  shipped, the setup page, a project opened through
   the bundled 3MF engine, the version on Diagnostics, the exe
   windowed and version-stamped. Skipped when no build exists.
 - **No private data** (`test_no_private_data.py`): no private
@@ -221,25 +182,19 @@ installed, so the whole run takes several minutes.
 
 ## Hermetic by construction
 
-Tests never touch your real configuration or Bambu Studio:
+Tests never touch your real configuration or OrcaSlicer's:
 
 - Orca-Accessible-Wrapper's config path and `%APPDATA%` are pointed into a
   throwaway sandbox for the duration of each test.
-- A fake Bambu Studio (stub exe + miniature profile library built in
+- A fake OrcaSlicer (stub program + miniature preset library built in
   `support.py`) stands in for the real install.
-- The committed test project is always copied first; `testdata\` is
+- The committed test project is always copied first; `testdata/` is
   never written to.
-- No test launches a program or opens anything beyond 127.0.0.1.
-
-The routes that launch the real slicer (POST `/start`, POST
-`/project/send`) are intentionally untested here - they need a human
-and a real Studio, and live in `docs\edis-test-checklist.md` instead.
+- Nothing is opened beyond 127.0.0.1.
 
 ## Optional extras
 
-- If a real Bambu Studio is installed at the standard path, a few
-  read-only integration checks against its genuine profile library run
-  automatically (they are skipped otherwise).
-- Set `ORCA_WRAPPER_EXTRA_PROJECT` to the path of another saved Bambu
-  Studio project (for example an X1C one) to run an open-stage-save
-  smoke test against a copy of it as well.
+- With OrcaSlicer installed, a few checks run against its real preset
+  library and its real engine (they are skipped otherwise).
+- Set `ORCA_WRAPPER_EXTRA_PROJECT` to the path of another saved project
+  to run an open-stage-save smoke test against a copy of it as well.

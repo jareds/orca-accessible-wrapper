@@ -4,31 +4,25 @@ Everything here keeps the tests HERMETIC:
 
 - app modules are imported from the repository's app\\ folder,
 - every file a test touches lives in a fresh temporary sandbox,
-- a FAKE Bambu Studio install (executable stub + miniature profile
-  library) stands in for the real one, so no test depends on Bambu
-  Studio being installed,
+- a FAKE OrcaSlicer install (executable stub + miniature preset
+  library) stands in for the real one, so no test depends on it being
+  installed,
 - Orca-Accessible-Wrapper's config path and %APPDATA% are pointed INTO the sandbox,
   so no test can ever read or write the user's real configuration or
-  the real BambuStudio.conf.
+  OrcaSlicer's own.
 
 No test may launch a real program or touch the network beyond
 127.0.0.1.
 """
 
 import atexit
-import base64
-import hashlib
 import json
 import os
 import shutil
-import socket
 import struct
 import sys
 import tempfile
-import threading
-import urllib.parse
 import zlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -69,13 +63,12 @@ def copy_test_project(sandbox, name="blind-benchy.3mf"):
 
 
 def ProjectSession(path, slicer_exe=None):  # noqa: N802 - reads as one
-    """A project opened the way the program opens it: as OrcaSlicer's."""
-    import backends
-    return backends.get_backend("orca").open_project(path,
-                                                     slicer_exe=slicer_exe)
+    """A project opened the way the program opens it."""
+    import slicer_project
+    return slicer_project.ProjectSession(path, slicer_exe=slicer_exe)
 
 
-# ------------------------------------------------- fake Bambu Studio
+# ---------------------------------------------------- fake OrcaSlicer 2.4
 
 # A miniature but structurally faithful profile library: presets with
 # inheritance, instantiation flags, and per-scope folders. The preset
@@ -106,13 +99,16 @@ _FAKE_LIBRARY = {
         },
         "0.20mm Standard @BBL H2C": {
             "instantiation": "true", "inherits": "fdm_process_common",
+            "compatible_printers": ["Bambu Lab H2C 0.4 nozzle"],
         },
         "0.20mm Standard @BBL X1C": {
             "instantiation": "true", "inherits": "fdm_process_common",
+            "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"],
         },
         "Test Strength @BBL H2C": {
             "instantiation": "true", "inherits": "fdm_process_common",
             "wall_loops": "6", "sparse_infill_density": "25%",
+            "compatible_printers": ["Bambu Lab H2C 0.4 nozzle"],
         },
     },
     "filament": {
@@ -122,32 +118,15 @@ _FAKE_LIBRARY = {
         },
         "Bambu PLA Matte @BBL H2C": {
             "instantiation": "true", "inherits": "fdm_filament_pla",
+            "compatible_printers": ["Bambu Lab H2C 0.4 nozzle"],
             "nozzle_temperature": ["230"],
         },
         "Bambu PLA Matte @BBL X1C": {
             "instantiation": "true", "inherits": "fdm_filament_pla",
+            "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"],
         },
     },
 }
-
-
-def make_fake_studio(sandbox):
-    """A stub bambu-studio.exe with a mini profile library beside it.
-
-    Returns the exe path (a plain empty file - tests never run it).
-    """
-    root = sandbox / "FakeBambuStudio"
-    exe = root / "bambu-studio.exe"
-    root.mkdir(parents=True, exist_ok=True)
-    exe.write_bytes(b"")
-    bbl = root / "resources" / "profiles" / "BBL"
-    for scope, presets in _FAKE_LIBRARY.items():
-        folder = bbl / scope
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, data in presets.items():
-            (folder / f"{name}.json").write_text(
-                json.dumps(data, indent=2), encoding="utf-8")
-    return exe
 
 
 def add_empty_plate(project_path, new_plate_id="2"):
@@ -173,135 +152,10 @@ def add_empty_plate(project_path, new_plate_id="2"):
 
 # ---------------------------------------------------- fake engine CLI
 
-# A stand-in for the slicer's headless engine: a Python script the
-# tests run instead of bambu-studio.exe (engine_driver.build_command is
-# patched to invoke it). It mimics the REAL CLI contract probed
-# 2026-08-31: result.json written into the working directory on
-# success AND failure, the printable file only on success, stdout
-# empty. Behaviours: success, fail (an off-plate error), silent (ends
-# without writing result.json), hang (sleeps until killed - for
-# cancel and timeout tests).
-
-_FAKE_ENGINE_SCRIPT = r'''
-import json, sys, time
-
-out_name, behaviour = sys.argv[1], sys.argv[2]
-if behaviour == "hang":
-    time.sleep(600)
-    sys.exit(0)
-if behaviour == "silent":
-    sys.exit(0)
-if behaviour == "fail":
-    json.dump({"return_code": -50,
-               "error_string": "An object is laid over the boundary "
-                               "of plate."},
-              open("result.json", "w"))
-    sys.exit(0)
-json.dump({
-    "return_code": 0, "error_string": "Success.",
-    "layer_height": 0.2, "plate_index": 0,
-    "sliced_plates": [{
-        "id": 1,
-        "total_predication": 10502.27,
-        "feature_type_times": {"Outer wall": 1951.09,
-                               "Support": 1498.63,
-                               "Sparse infill": 53.07,
-                               "Brim": 0.4},
-        "filaments": [{"id": 2, "filament_id": "GFG02",
-                       "total_used_g": 37.87}],
-        "objects": [{"id": 5, "name": "blind-Benchy.stl",
-                     "triangle_count": 94745}],
-        "warning_message": "",
-    }],
-}, open("result.json", "w"))
-open(out_name, "wb").write(b"PK fake gcode 3mf")
-'''
-
-
-def make_fake_engine(sandbox):
-    """Write the fake engine script; returns its path.
-
-    Use with a patched engine_driver.build_command, e.g.:
-        engine_driver.build_command = lambda exe, project, plate, out: \
-            [sys.executable, str(script), out, "success"]
-    """
-    script = Path(sandbox) / "fake_engine.py"
-    script.write_text(_FAKE_ENGINE_SCRIPT, encoding="utf-8")
-    return script
-
-
-# ---------------------------------------------- fake Creality Print
-
-# Mini Creality vendor library, same shapes as the real 7.2.2 install
-# (verified 2026-09-01): vendor folder "Creality", preset names with
-# "@Creality <model> <nozzle> nozzle" suffixes.
-
-_FAKE_CREALITY_LIBRARY = {
-    "machine": {
-        "fdm_creality_common": {
-            "instantiation": "false",
-            "printable_area": ["0x0", "350x0", "350x350", "0x350"],
-        },
-        "Creality K2 Plus 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_creality_common",
-            "nozzle_diameter": ["0.4"],
-        },
-        "Creality Ender-3 V3 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_creality_common",
-            "nozzle_diameter": ["0.4"],
-        },
-    },
-    "process": {
-        "fdm_process_creality_common": {
-            "instantiation": "false", "wall_loops": "2",
-            "sparse_infill_density": "15%",
-        },
-        "0.20mm Standard @Creality K2 Plus 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_process_creality_common",
-        },
-        "0.20mm Standard @Creality Ender-3 V3 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_process_creality_common",
-        },
-    },
-    "filament": {
-        "fdm_filament_pla_creality": {
-            "instantiation": "false",
-            "nozzle_temperature": ["220"],
-        },
-        "Hyper PLA @Creality K2 Plus 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_filament_pla_creality",
-        },
-        "Hyper PLA @Creality Ender-3 V3 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_filament_pla_creality",
-        },
-    },
-}
-
-
-def make_fake_creality(sandbox):
-    """A stub CrealityPrint.exe with a mini Creality vendor library."""
-    root = sandbox / "FakeCrealityPrint"
-    exe = root / "CrealityPrint.exe"
-    root.mkdir(parents=True, exist_ok=True)
-    exe.write_bytes(b"")
-    vendor = root / "resources" / "profiles" / "Creality"
-    for scope, presets in _FAKE_CREALITY_LIBRARY.items():
-        folder = vendor / scope
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, data in presets.items():
-            (folder / f"{name}.json").write_text(
-                json.dumps(data, indent=2), encoding="utf-8")
-    return exe
-
-
-# The fake OrcaSlicer engine mirrors the real contract, which older
-# Creality Prints share: no result.json; success = exit 0 plus a .gcode.3mf
-# whose Metadata/slice_info.config carries the numbers; failure =
-# non-zero exit with the reason as the last meaningful stdout line.
+# The fake engine mirrors the real contract: success = exit 0 plus a
+# .gcode.3mf whose Metadata/slice_info.config carries the numbers;
+# failure = a non-zero exit, with the reason in result.json or as the
+# last meaningful line it printed.
 
 _FAKE_ORCA_ENGINE_SCRIPT = r'''
 import sys, time, zipfile
@@ -359,50 +213,6 @@ def make_fake_orca_engine(sandbox):
     script.write_text(_FAKE_ORCA_ENGINE_SCRIPT, encoding="utf-8")
     return script
 
-
-# The fake Creality Print 7.3 engine (probed 2026-12-05): headless
-# only with --cli, writes OUTDIR/plate_N.gcode and nothing else; the
-# report's numbers are comments in the G-code. "refused" is an older
-# Creality Print meeting --cli.
-
-_FAKE_CREALITY_CLI_SCRIPT = r'''
-import os, sys
-
-out_dir, behaviour = sys.argv[1], sys.argv[2]
-if behaviour == "refused":
-    print("[2026-12-05 23:56:44.309373] [0x00003918] [error]   "
-          "crealityprint_main start")
-    print("Invalid option --cli")
-    sys.exit(1)
-if behaviour == "fail":
-    print("plate 1: Nothing to be sliced, Either the print is empty")
-    sys.exit(127)
-os.makedirs(out_dir, exist_ok=True)
-if behaviour == "silent":
-    sys.exit(0)
-LINES = [
-    "; HEADER_BLOCK_START", "; total layer number: 3",
-    "; HEADER_BLOCK_END",
-    "EXCLUDE_OBJECT_DEFINE NAME=Dodecagon_plant_cover.stl_id_0_copy_0 "
-    "CENTER=175,175",
-    "EXCLUDE_OBJECT_DEFINE NAME=Dodecagon_plant_cover.stl_id_0_copy_1 "
-    "CENTER=100,100",
-    "G28", ";LAYER_CHANGE", ";Z:0.2", "G1 Z0.2",
-    "; filament used [g] = 132.57, 4.25",
-    "; estimated printing time (normal mode) = 2h 46m 2s",
-]
-with open(os.path.join(out_dir, "plate_1.gcode"), "w") as f:
-    f.write(chr(10).join(LINES) + chr(10))
-sys.exit(0)
-'''
-
-
-def make_fake_creality_cli_engine(sandbox):
-    """Write the fake Creality Print 7.3 engine; returns its path. Use
-    with a patched creality_engine.build_cli_command."""
-    script = Path(sandbox) / "fake_creality_cli_engine.py"
-    script.write_text(_FAKE_CREALITY_CLI_SCRIPT, encoding="utf-8")
-    return script
 
 
 def add_duplicate_object(project_path, new_id="102",
@@ -534,234 +344,26 @@ def write_stl(vertices, triangles, path):
     return path
 
 
-# Where a real Bambu Studio would be; integration tests skip without it.
-def real_studio_exe():
-    import config_store
-    return config_store.detect_bambu_exe()
-
-
-# ------------------------------------------------ fake PrusaSlicer
-
-# A miniature vendor bundle in PrusaSlicer's own INI shape: abstract
-# "*common*" parents, multi-parent inheritance, the Core One with its
-# defaults, and an XL that is NOT installed (so the installed-models
-# filter has something to hide).
-_FAKE_PRUSA_BUNDLE = """# Fake PrusaResearch bundle for the Orca-Accessible-Wrapper tests
-[vendor]
-name = Prusa Research
-
-[printer_model:COREONE]
-name = Prusa CORE One
-variants = HF0.4; 0.4
-technology = FFF
-
-[printer_model:XL5IS]
-name = Original Prusa XL - 5T
-variants = 0.4
-technology = FFF
-
-[print:*common*]
-layer_height = 0.2
-perimeters = 2
-fill_density = 15%
-fill_pattern = grid
-support_material = 0
-support_material_threshold = 35
-brim_type = no_brim
-complete_objects = 0
-
-[print:*speed*]
-inherits = *common*
-perimeter_speed = 200
-
-[print:0.20mm SPEED @COREONE HF0.4]
-inherits = *speed*
-compatible_printers_condition = printer_model=="COREONE"
-perimeters = 3
-
-[print:0.20mm QUALITY @COREONE HF0.4]
-inherits = *common*
-layer_height = 0.15
-
-[print:0.20mm SPEED @XL 0.4]
-inherits = *speed*
-
-[filament:*common*]
-temperature = 215
-first_layer_temperature = 220
-bed_temperature = 60
-first_layer_bed_temperature = 60
-filament_type = PLA
-filament_colour = #FF8000
-extrusion_multiplier = 1
-
-[filament:Prusament PLA @COREONE HF0.4]
-inherits = *common*
-temperature = 225
-
-[filament:Generic PLA @COREONE]
-inherits = *common*
-
-[filament:Prusament PETG @COREONE HF0.4]
-inherits = *common*
-filament_type = PETG
-temperature = 240
-
-[filament:Prusament PLA @XL]
-inherits = *common*
-
-[printer:*common*]
-bed_shape = 0x0,250x0,250x220,0x220
-max_print_height = 270
-nozzle_diameter = 0.4
-binary_gcode = 1
-gcode_flavor = marlin2
-extruder_clearance_height = 33
-extruder_clearance_radius = 75
-retract_length = 0.7
-
-[printer:Prusa CORE One HF0.4 nozzle]
-inherits = *common*
-printer_model = COREONE
-printer_variant = HF0.4
-default_print_profile = 0.20mm SPEED @COREONE HF0.4
-default_filament_profile = "Prusament PLA @COREONE HF0.4"
-
-[printer:Prusa CORE One 0.4 nozzle]
-inherits = *common*
-printer_model = COREONE
-printer_variant = 0.4
-default_print_profile = 0.20mm QUALITY @COREONE HF0.4
-default_filament_profile = "Generic PLA @COREONE"
-
-[printer:Original Prusa XL 0.4 nozzle]
-inherits = *common*
-printer_model = XL5IS
-printer_variant = 0.4
-bed_shape = 0x0,360x0,360x360,0x360
-"""
-
-_FAKE_PRUSA_INI = """# fake PrusaSlicer.ini
-version = 2.9.6
-
-[presets]
-printer = Prusa CORE One HF0.4 nozzle
-
-[vendor:PrusaResearch]
-model:COREONE = HF0.4; 0.4
+# A stand-in for the engine's project export: copies a ready-made file to
+# the output name.
+_FAKE_EXPORT_SCRIPT = """
+import shutil, sys
+shutil.copyfile(sys.argv[2], sys.argv[1])
 """
 
 
-def make_fake_prusa(sandbox):
-    """A stub PrusaSlicer install plus a mini library under the
-    sandbox's AppData (point %APPDATA% at sandbox/AppData). Returns
-    the GUI exe path (the console exe sits beside it)."""
-    root = Path(sandbox) / "FakePrusaSlicer"
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "prusa-slicer-console.exe").write_bytes(b"")
-    exe = root / "prusa-slicer.exe"
-    exe.write_bytes(b"")
-    appdata = Path(sandbox) / "AppData" / "PrusaSlicer"
-    (appdata / "vendor").mkdir(parents=True, exist_ok=True)
-    (appdata / "vendor" / "PrusaResearch.ini").write_text(
-        _FAKE_PRUSA_BUNDLE, encoding="utf-8")
-    (appdata / "PrusaSlicer.ini").write_text(_FAKE_PRUSA_INI,
-                                             encoding="utf-8")
-    for scope in ("print", "filament", "printer"):
-        (appdata / scope).mkdir(exist_ok=True)
-    (appdata / "print" / "My draft.ini").write_text(
-        "# generated by PrusaSlicer 2.9.6\n"
-        "inherits = 0.20mm SPEED @COREONE HF0.4\n"
-        "layer_height = 0.3\n", encoding="utf-8")
-    return exe
-
-
-# The fake engine speaks PrusaSlicer's two contracts this app uses:
-# --export-gcode (writes a tiny binary or ASCII G-code with real
-# metadata blocks, or refuses like the real engine) and --export-3mf
-# (copies a prepared model-only 3MF into place, as the real CLI does
-# without ever writing the settings entry).
-_FAKE_PRUSA_ENGINE_SCRIPT = r'''
-import shutil, struct, sys, time, zlib
-
-out_name, behaviour = sys.argv[1], sys.argv[2]
-PRINTER = b"printer_model=COREONE\nobjects_info={\"objects\":[{\"name\":\"C:/models/blind-benchy.stl\",\"polygon\":[[1,1]]}]}\n"
-PRINT = (b"filament used [mm]=9187.48\nfilament used [g]=27.40\n"
-         b"total filament used [g]=27.40\n"
-         b"estimated printing time (normal mode)=1h 35m 19s\n")
-
-def block(btype, comp, data, params=b"\x00\x00"):
-    payload = zlib.compress(data) if comp == 1 else data
-    head = struct.pack("<HHI", btype, comp, len(data))
-    if comp:
-        head += struct.pack("<I", len(payload))
-    return head + params + payload + struct.pack("<I", 0)
-
-if behaviour == "export":
-    shutil.copy(sys.argv[3], out_name)
-    print("File exported to " + out_name)
-    sys.exit(0)
-if behaviour == "hang":
-    time.sleep(600)
-    sys.exit(0)
-if behaviour == "fail":
-    print("All objects are outside of the print volume.")
-    sys.exit(1)
-if behaviour == "crash":
-    sys.exit(3)
-for i in range(3):
-    print(f"{30 * (i + 1)} => Slicing stage {i + 1}")
-if behaviour == "ascii":
-    with open(out_name, "wb") as f:
-        f.write(b"; generated by PrusaSlicer 2.9.6\n"
-                b"; printer_model = COREONE\n"
-                b"; objects_info = {\"objects\":[{\"name\":\"blind-benchy.stl\"}]}\n"
-                b"G28\nG1 X1\n"
-                b"; filament used [g] = 27.40\n"
-                b"; total filament used [g] = 27.40\n"
-                b"; estimated printing time (normal mode) = 1h 35m 19s\n")
-else:
-    data = (b"GCDE" + struct.pack("<IH", 1, 1)
-            + block(0, 0, b"Producer=PrusaSlicer 2.9.6\n")
-            + block(3, 0, PRINTER)
-            + block(4, 1, PRINT)
-            + block(2, 1, b"layer_height=0.2\n")
-            + block(1, 3, b"\x00" * 16, params=b"\x02\x00"))
-    with open(out_name, "wb") as f:
-        f.write(data)
-print("Slicing result exported to " + out_name)
-'''
-
-
-def make_fake_prusa_engine(sandbox):
-    """Write the fake PrusaSlicer engine script; returns its path.
-
-    Use with patched builders, e.g.:
-        prusa_engine.build_command = \
-            lambda exe, project, plate, out: \
-                [sys.executable, str(script), out, "success"]
-        prusa_newjob.build_export_command = \
-            lambda exe, models, out, centre: \
-                [sys.executable, str(script), out, "export", fixture]
-    """
-    script = Path(sandbox) / "fake_prusa_engine.py"
-    script.write_text(_FAKE_PRUSA_ENGINE_SCRIPT, encoding="utf-8")
+def make_fake_export(sandbox):
+    """Write the script; run it as [python, script, out_name, fixture]."""
+    script = Path(sandbox) / "fake_export.py"
+    script.write_text(_FAKE_EXPORT_SCRIPT, encoding="utf-8")
     return script
 
 
-def real_prusa_exe():
-    """The real PrusaSlicer, or None (integration tests skip)."""
-    path = Path(r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer.exe")
-    return path if path.is_file() else None
-
-
-# ------------------------------------ fake OrcaSlicer and Anycubic
-
 def make_fake_orca(sandbox):
     """A stub OrcaSlicer program with the mini Bambu library under
-    resources\\profiles\\BBL plus a second, NOT installed vendor
-    (Custom), and Orca's config folder under sandbox\\AppData with
-    BBL as the one installed vendor and one user preset. Point
+    resources\\profiles\\BBL plus a second maker (Custom) whose printer
+    has no presets of its own, and Orca's config folder under
+    sandbox\\AppData with one user preset. Point
     %APPDATA% at sandbox\\AppData."""
     root = Path(sandbox) / "FakeOrcaSlicer"
     exe = root / ("orca-slicer.exe" if sys.platform == "win32"
@@ -1027,79 +629,8 @@ def make_fake_orca25(sandbox):
     return exe
 
 
-_FAKE_ANYCUBIC_LIBRARY = {
-    "machine": {
-        "fdm_anycubic_common": {
-            "instantiation": "false",
-            "printable_area": ["0x0", "250x0", "250x250", "0x250"],
-            "printable_height": "250",
-        },
-        "Anycubic Kobra S1 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_anycubic_common",
-            "nozzle_diameter": ["0.4"],
-            "default_print_profile":
-                "0.20mm Standard @Anycubic Kobra S1 0.4 nozzle",
-            "default_filament_profile":
-                ["Generic PLA @Anycubic Kobra S1 0.4 nozzle"],
-        },
-        "Anycubic Kobra 3 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_anycubic_common",
-            "nozzle_diameter": ["0.4"],
-        },
-    },
-    "process": {
-        "fdm_process_anycubic_common": {
-            "instantiation": "false", "wall_loops": "2",
-            "sparse_infill_density": "15%", "layer_height": "0.2",
-        },
-        "0.20mm Standard @Anycubic Kobra S1 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_process_anycubic_common", "wall_loops": "3",
-        },
-        "0.20mm Standard @Anycubic Kobra 3 0.4 nozzle": {
-            "instantiation": "true",
-            "inherits": "fdm_process_anycubic_common",
-        },
-    },
-    "filament": {
-        "fdm_filament_anycubic_pla": {
-            "instantiation": "false", "nozzle_temperature": ["210"],
-            "filament_type": ["PLA"],
-        },
-        "Generic PLA @Anycubic Kobra S1 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_filament_anycubic_pla",
-        },
-        "Anycubic PLA @Anycubic Kobra 3 0.4 nozzle": {
-            "instantiation": "true", "inherits": "fdm_filament_anycubic_pla",
-            "nozzle_temperature": ["215"],
-        },
-    },
-}
-
-
-def make_fake_anycubic(sandbox):
-    """A stub AnycubicSlicerNext.exe with a mini Anycubic library and
-    NO config folder (the program has never been launched)."""
-    root = Path(sandbox) / "FakeAnycubic"
-    exe = root / "AnycubicSlicerNext.exe"
-    root.mkdir(parents=True, exist_ok=True)
-    exe.write_bytes(b"")
-    for scope, presets in _FAKE_ANYCUBIC_LIBRARY.items():
-        folder = root / "resources" / "profiles" / "Anycubic" / scope
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, data in presets.items():
-            (folder / f"{name}.json").write_text(
-                json.dumps(data, indent=2), encoding="utf-8")
-    return exe
-
-
 def real_orca_exe():
     """OrcaSlicer where the app itself finds it, or None."""
-    import backends
-    path = backends.get_backend("orca").detect_exe()
+    import orca_program
+    path = orca_program.detect_exe()
     return Path(path) if path else None
-
-
-def real_anycubic_exe():
-    path = Path(r"C:\Program Files\AnycubicSlicerNext\AnycubicSlicerNext.exe")
-    return path if path.is_file() else None

@@ -1,9 +1,9 @@
 """Tests for OrcaSlicer 2.5's packed presets (orca_opc.py) and the
-Orca-family profiles reading them (orca_family.FamilyProfiles).
+preset library reading them (orca_presets.py).
 
 Three levels: the reader against files built byte for byte by
 support.opc_bytes; a fake OrcaSlicer 2.5 install (support.
-make_fake_orca25) driving the backend's profiles, project builder and
+make_fake_orca25) driving the preset library, project builder and
 preset switching; and - when OrcaSlicer 2.5 is installed on this
 machine - its real BBL.opc, never modified.
 """
@@ -20,17 +20,18 @@ from support import (OPC_BOOL, OPC_ENUM, OPC_FLOAT, OPC_FLOAT_OR_PERCENT,
                      OPC_INT, OPC_NIL, OPC_PERCENT, OPC_POINT, OPC_POINT3,
                      OPC_STRING, OPC_VECTOR, A1, A1M)
 
-import backends
 import edit_bambu_3mf as engine
 import orca_opc
-import profiles
+import newjob
+import orca_presets
+import orca_program
 
 TESTDATA = support.TEST_PROJECT.parent
 ORCA_SPECIMEN = (TESTDATA / "blind-benchy-x1c-built-by-accessslice-from-"
                  "orcaslicer-presets.3mf")
 # The install's copy (read only): the suite never reads the real
 # %APPDATA% (see support.py).
-_REAL_ORCA = backends.get_backend("orca").detect_exe()
+_REAL_ORCA = orca_program.detect_exe()
 REAL_BBL_OPC = (Path(_REAL_ORCA).parent / "resources" / "profiles"
                 / "BBL.opc") if _REAL_ORCA else Path("missing-orca")
 
@@ -171,60 +172,8 @@ class RefusalTests(unittest.TestCase):
         with self.assertRaises(orca_opc.OpcError):
             orca_opc.parse(self.good, expected_vendor="Custom")
 
-    def test_load_reads_from_disk_and_names_a_missing_file(self):
-        sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
-        path = sandbox / "BBL.opc"
-        path.write_bytes(self.good)
-        self.assertIn("P", orca_opc.load(path)["presets"]["process"])
-        with self.assertRaises(orca_opc.OpcError):
-            orca_opc.load(sandbox / "Custom.opc")
-
-
-class LibraryTests(unittest.TestCase):
-
-    def setUp(self):
-        self.sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
-        support.make_fake_orca25(self.sandbox)
-        system = self.sandbox / "AppData" / "OrcaSlicer" / "system"
-        self.lib = orca_opc.OpcLibrary(
-            [system / "BBL.opc", system / "OrcaFilamentLibrary.opc"])
-
-    def test_only_instantiable_presets_are_listed(self):
-        self.assertEqual(self.lib.names("machine"), [A1, A1M])
-        self.assertNotIn("fdm_process_common", self.lib.names("process"))
-
-    def test_layers_apply_parent_then_includes_then_own_values(self):
-        merged = self.lib.layers("machine", A1M, profiles.META_KEYS)
-        self.assertEqual(merged["printable_height"], "180")   # own wins
-        self.assertEqual(merged["nozzle_diameter"], ["0.4"])  # inherited
-        self.assertEqual(merged["machine_start_gcode"], "G28 ; A1 mini")
-        self.assertEqual(merged["printable_area"],
-                         ["0x0", "180x0", "180x180", "0x180"])
-        for meta in ("inherits", "includes", "printer_model", "name"):
-            self.assertNotIn(meta, merged)
-
-    def test_a_parent_in_another_file_is_found(self):
-        merged = self.lib.layers("filament", "Bambu PLA Basic @BBL A1M",
-                                 profiles.META_KEYS)
-        self.assertEqual(merged["filament_type"], ["PLA"])
-        self.assertEqual(merged["nozzle_temperature"], ["220"])
-        self.assertEqual(merged["filament_z_hop_types"], ["nil"])
-
-    def test_a_missing_preset_is_a_key_error(self):
-        with self.assertRaises(KeyError):
-            self.lib.layers("machine", "No such printer", profiles.META_KEYS)
-
-    def test_scopes(self):
-        scopes = self.lib.scopes(profiles.META_KEYS)
-        self.assertEqual(scopes["layer_height"], "process")
-        self.assertEqual(scopes["printable_area"], "machine")
-        self.assertEqual(scopes["nozzle_temperature"], "filament")
-
-
 class Orca25ProfilesTests(unittest.TestCase):
-    """The OrcaSlicer backend's profiles over a fake 2.5 install."""
+    """The preset library over a fake 2.5 install."""
 
     def setUp(self):
         self.sandbox = support.make_sandbox()
@@ -234,49 +183,72 @@ class Orca25ProfilesTests(unittest.TestCase):
             os.environ, {"APPDATA": str(self.sandbox / "AppData")})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.orca = backends.get_backend("orca")
-        self.p = self.orca.profiles
 
-    def test_the_packed_library_is_found(self):
-        self.assertEqual(self.p.vendors(self.exe),
-                         ["BBL", "OrcaFilamentLibrary"])
-        root = self.p.library_root(self.exe)
-        self.assertIsNotNone(root)
-        self.assertEqual(root.name, "BBL.opc")
-        self.assertIn("AppData", str(root))   # Orca's updated copy first
+    def system(self):
+        return self.sandbox / "AppData" / "OrcaSlicer" / "system"
+
+    def test_the_copy_orcaslicer_updates_is_read_first(self):
+        import zlib
+        shipped = (self.exe.parent / "resources" / "profiles" / "BBL.opc")
+        self.assertTrue(shipped.is_file())
+        data = shipped.read_bytes().replace(b"G28 ; A1 mini",
+                                            b"G29 ; A1 mini")
+        body = data[orca_opc.HEADER_SIZE:]
+        head = data[:orca_opc.HEADER_SIZE - 4]
+        (self.system() / "BBL.opc").write_bytes(
+            head + zlib.crc32(body).to_bytes(4, "little") + body)
+        self.assertEqual(orca_presets.resolve_preset(
+            self.exe, "machine", A1M)["machine_start_gcode"],
+            "G29 ; A1 mini")
 
     def test_the_install_copy_serves_before_orca_first_starts(self):
-        shutil.rmtree(self.sandbox / "AppData" / "OrcaSlicer" / "system")
-        self.assertEqual(self.p.vendors(self.exe), ["BBL"])
-        self.assertIn(A1M, self.p.list_presets(self.exe, "machine"))
-        self.assertEqual(self.p.resolve_preset(
+        shutil.rmtree(self.system())
+        self.assertIn(A1M, orca_presets.list_presets(self.exe, "machine"))
+        self.assertEqual(orca_presets.resolve_preset(
             self.exe, "filament", "Bambu PLA Basic @BBL A1M")[
                 "filament_type"], ["PLA"])
 
+    def test_layers_apply_parent_then_includes_then_own_values(self):
+        merged = orca_presets.resolve_preset(self.exe, "machine", A1M)
+        self.assertEqual(merged["printable_height"], "180")   # own wins
+        self.assertEqual(merged["nozzle_diameter"], ["0.4"])  # inherited
+        self.assertEqual(merged["machine_start_gcode"], "G28 ; A1 mini")
+        for meta in ("inherits", "includes", "printer_model", "name"):
+            self.assertNotIn(meta, merged)
+
+    def test_the_a1_minis_presets_are_not_the_a1s(self):
+        # "@BBL A1" is also the start of the mini's "@BBL A1M" names.
+        self.assertEqual(orca_presets.default_presets(self.exe, A1M),
+                         ("0.20mm Standard @BBL A1M",
+                          "Bambu PLA Basic @BBL A1M"))
+        self.assertEqual(
+            orca_presets.fitting_presets(self.exe, "process", A1),
+            ["0.20mm Standard @BBL A1"])
+
     def test_lists_resolve_and_scopes(self):
-        self.assertEqual(self.p.list_presets(self.exe, "machine"), [A1, A1M])
+        self.assertEqual(orca_presets.list_presets(self.exe, "machine"), [A1, A1M])
         self.assertIn("Generic PLA @System",
-                      self.p.list_presets(self.exe, "filament"))
-        machine = self.p.resolve_preset(self.exe, "machine", A1M)
+                      orca_presets.list_presets(self.exe, "filament"))
+        machine = orca_presets.resolve_preset(self.exe, "machine", A1M)
         self.assertEqual(machine["printable_area"][2], "180x180")
-        self.assertEqual(self.p.scope_of(self.exe, "nozzle_temperature"),
+        self.assertEqual(orca_presets.scope_of(self.exe, "nozzle_temperature"),
                          "filament")
-        self.assertEqual(self.p.scope_of(self.exe, "printable_area"),
+        self.assertEqual(orca_presets.scope_of(self.exe, "printable_area"),
                          "machine")
         # Unknown to the library: the prefix fallback still answers.
-        self.assertEqual(self.p.scope_of(self.exe, "filament_new_key"),
+        self.assertEqual(orca_presets.scope_of(self.exe, "filament_new_key"),
                          "filament")
 
     def test_a_user_preset_builds_on_the_packed_library(self):
-        self.assertIn("My A1 mini draft", self.p.list_user_presets("process"))
-        merged = self.p.resolve_preset(self.exe, "process",
+        self.assertIn("My A1 mini draft", orca_presets.list_user_presets("process"))
+        merged = orca_presets.resolve_preset(self.exe, "process",
                                        "My A1 mini draft")
         self.assertEqual(merged["wall_loops"], "5")
         self.assertEqual(merged["layer_height"], "0.2")
 
     def test_a_missing_preset_says_so(self):
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            self.p.resolve_preset(self.exe, "machine", "No such printer")
+        with self.assertRaises(orca_presets.ProfileError) as ctx:
+            orca_presets.resolve_preset(self.exe, "machine", "No such printer")
         self.assertIn("No such printer", str(ctx.exception))
 
     def test_a_damaged_file_is_a_plain_error(self):
@@ -284,39 +256,22 @@ class Orca25ProfilesTests(unittest.TestCase):
         data = bytearray((system / "BBL.opc").read_bytes())
         data[40] ^= 0xFF
         (system / "BBL.opc").write_bytes(bytes(data))
-        with self.assertRaises(profiles.ProfileError) as ctx:
-            self.p.resolve_preset(self.exe, "machine", A1M)
+        with self.assertRaises(orca_presets.ProfileError) as ctx:
+            orca_presets.resolve_preset(self.exe, "machine", A1M)
         self.assertIn("checksum", str(ctx.exception))
-        self.assertEqual(self.p.list_presets(self.exe, "machine"), [])
+        self.assertEqual(orca_presets.list_presets(self.exe, "machine"), [])
 
     def test_preset_meta_follows_the_chain(self):
-        self.assertEqual(self.p.preset_meta(self.exe, "machine", A1M), {
+        self.assertEqual(orca_presets.preset_meta(self.exe, "machine", A1M), {
             "printer_model": "Bambu Lab A1 mini", "printer_variant": "0.4"})
         self.assertEqual(
-            self.p.preset_meta(self.exe, "process", "My A1 mini draft"),
+            orca_presets.preset_meta(self.exe, "process", "My A1 mini draft"),
             {"compatible_printers": [A1M]})
         self.assertEqual(
-            self.p.preset_meta(self.exe, "machine", A1M,
+            orca_presets.preset_meta(self.exe, "machine", A1M,
                                keys=("default_print_profile",)),
             {"default_print_profile": "0.20mm Standard @BBL A1M"})
-        self.assertEqual(self.p.preset_meta(self.exe, "machine", "Nope"), {})
-
-    def test_json_folders_still_win_for_orca_24(self):
-        # A 2.4 install (support.make_fake_orca) with stray .opc files:
-        # its JSON library is what is read.
-        exe24 = support.make_fake_orca(self.sandbox)
-        self.assertIsNone(self.p.opc_library(exe24))
-        self.assertIn("Bambu Lab X1 Carbon 0.4 nozzle",
-                      self.p.list_presets(exe24, "machine"))
-        self.assertTrue(self.p.library_root(exe24).is_dir())
-
-    def test_the_builder_uses_the_printers_own_defaults(self):
-        # "@BBL A1" also matches the mini's "@BBL A1M" names, and the
-        # A1's sort first: the printer's defaults must decide.
-        _machine, process, filament = self.orca.newjob._default_profiles(
-            self.exe, A1M)
-        self.assertEqual(process, "0.20mm Standard @BBL A1M")
-        self.assertEqual(filament, "Bambu PLA Basic @BBL A1M")
+        self.assertEqual(orca_presets.preset_meta(self.exe, "machine", "Nope"), {})
 
     def test_the_builder_writes_printer_model_into_the_machine_preset(self):
         written = {}
@@ -329,7 +284,7 @@ class Orca25ProfilesTests(unittest.TestCase):
 
         with mock.patch("build_job.run", fake_run):
             with self.assertRaises(Exception):
-                self.orca.newjob._create_from_presets(
+                newjob.create_from_presets(
                     self.exe, A1M, [support.TEST_PROJECT],
                     self.sandbox / "out.3mf")
         self.assertEqual(written["printer_model"], "Bambu Lab A1 mini")
@@ -350,12 +305,11 @@ class PresetSwitchBookkeepingTests(unittest.TestCase):
             os.environ, {"APPDATA": str(self.sandbox / "AppData")})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.orca = backends.get_backend("orca")
         self.project = self.sandbox / "orca.3mf"
         shutil.copy2(ORCA_SPECIMEN, self.project)
 
     def session(self):
-        return self.orca.open_project(self.project, slicer_exe=self.exe)
+        return support.ProjectSession(self.project, slicer_exe=self.exe)
 
     def saved_settings(self):
         return json.loads(engine.load_entries(self.project)[
@@ -383,32 +337,23 @@ class PresetSwitchBookkeepingTests(unittest.TestCase):
         # The project has no printer_variant key: none is invented.
         self.assertNotIn("printer_variant", after)
 
-    def test_bambu_studio_projects_are_untouched(self):
-        # Bambu's own profiles offer no preset_meta: nothing carried.
-        self.assertFalse(hasattr(profiles, "preset_meta"))
-
-
 @unittest.skipUnless(REAL_BBL_OPC.is_file(),
                      "OrcaSlicer 2.5 is not installed on this machine")
 class RealOrca25LibraryTests(unittest.TestCase):
     """The BBL.opc OrcaSlicer installed here, read straight from disk."""
 
     def test_the_whole_file_reads_and_its_presets_resolve(self):
-        lib = orca_opc.load(REAL_BBL_OPC)
+        lib = orca_opc.parse(REAL_BBL_OPC.read_bytes(), "BBL")
         self.assertEqual(lib["vendor"], "BBL")
         self.assertGreater(len(lib["presets"]["machine"]), 50)
-        library = orca_opc.OpcLibrary(
-            [REAL_BBL_OPC, REAL_BBL_OPC.with_name("OrcaFilamentLibrary.opc")])
-        machine = library.layers("machine", A1M, profiles.META_KEYS)
+        exe = support.real_orca_exe()
+        machine = orca_presets.resolve_preset(exe, "machine", A1M)
         self.assertEqual(machine["printable_area"],
                          ["0x0", "180x0", "180x180", "0x180"])
         self.assertTrue(machine["machine_start_gcode"])
-        for scope in ("process", "filament"):
-            for name in library.names(scope)[:200]:
-                library.layers(scope, name, profiles.META_KEYS)
 
     def test_no_raw_nil_numbers_leak_through(self):
-        lib = orca_opc.load(REAL_BBL_OPC)
+        lib = orca_opc.parse(REAL_BBL_OPC.read_bytes(), "BBL")
         for table in lib["presets"].values():
             for preset in table.values():
                 for key, value in preset.items():

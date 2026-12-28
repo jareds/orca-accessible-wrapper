@@ -10,22 +10,20 @@ print each layer starts). The spoken facts are the accessible
 equivalent of the picture and ship first, always; the picture is a
 mirror of the same numbers.
 
-Understood formats (all verified on real Benchy slices, 2026-09-06):
+OrcaSlicer writes a .gcode.3mf whose Metadata/plate_N.gcode comes in one
+of two comment styles, depending on the printer (both checked on real
+slices):
 
-- The Orca family (Bambu Studio, OrcaSlicer, Creality Print,
-  Anycubic Slicer Next): a .gcode.3mf whose Metadata/plate_N.gcode
-  marks layers with "; CHANGE_LAYER" + "; Z_HEIGHT:" +
-  "; LAYER_HEIGHT:", features with "; FEATURE: <name>", and wipes
-  with "; WIPE_START" ... "; WIPE_END". Arcs (G2/G3 with I/J) are
-  common - a Benchy has 163,000 - and are drawn as short chords.
-- PrusaSlicer: a .gcode or a binary .bgcode (decoded by bgcode.py)
-  marking layers with ";LAYER_CHANGE" + ";Z:" + ";HEIGHT:" and
-  features with ";TYPE:<name>". Its retraction wipes are plain moves
-  with negative E, which count as wipes here.
+- Bambu Lab printers: layers marked with "; CHANGE_LAYER" + "; Z_HEIGHT:"
+  + "; LAYER_HEIGHT:", features with "; FEATURE: <name>", and wipes with
+  "; WIPE_START" ... "; WIPE_END". Arcs (G2/G3 with I/J) are common - a
+  Benchy has 163,000 - and are drawn as short chords.
+- Other printers: ";LAYER_CHANGE" + ";Z:" + ";HEIGHT:", and features with
+  ";TYPE:<name>".
 
-Both write relative extrusion (M83); absolute (M82) is handled too.
-M73 P<percent> R<remaining minutes> lines, which both families emit
-at layer changes, give the start time of every layer.
+Relative (M83) and absolute (M82) extrusion are both handled.
+M73 P<percent> R<remaining minutes> lines, written at layer
+changes, give the start time of every layer.
 
 Pure stdlib. A Benchy (930,000 lines) parses in a few seconds; the
 result is compact arrays, not tuples, so a full plate fits in memory.
@@ -36,8 +34,6 @@ import re
 import zipfile
 from array import array
 from pathlib import Path
-
-import bgcode
 
 # ------------------------------------------------------ feature kinds
 
@@ -71,9 +67,8 @@ WIPE = KIND_INDEX["wipe"]
 CUSTOM = KIND_INDEX["custom"]
 OTHER = KIND_INDEX["other"]
 
-# The slicers' own feature names, both families, lower-cased.
+# The slicer's own feature names, lower-cased.
 _FEATURE_NAMES = {
-    # Orca family
     "outer wall": "outer_wall",
     "inner wall": "inner_wall",
     "overhang wall": "overhang_wall",
@@ -93,21 +88,6 @@ _FEATURE_NAMES = {
     "prime tower": "prime_tower",
     "ironing": "ironing",
     "custom": "custom",
-    # PrusaSlicer
-    "external perimeter": "outer_wall",
-    "perimeter": "inner_wall",
-    "overhang perimeter": "overhang_wall",
-    "internal infill": "sparse_infill",
-    "solid infill": "solid_infill",
-    "top solid infill": "top_surface",
-    "bottom solid infill": "bottom_surface",
-    "bridge infill": "bridge",
-    "internal bridge infill": "bridge",
-    "gap fill": "gap_fill",
-    "skirt/brim": "skirt_brim",
-    "support material": "support",
-    "support material interface": "support_interface",
-    "wipe tower": "prime_tower",
 }
 
 
@@ -120,8 +100,7 @@ def kind_of(feature_name):
 
 _WORD_RE = re.compile(r"([XYZEIJRFP])(-?\d*\.?\d+)")
 _M73_RE = re.compile(r"^M73\b.*?R(\d+)")
-# The command word: "G1" in "G1 X1" and in PrusaSlicer's space-free
-# "G1X1Y2E.1" (binary G-code drops the spaces).
+# The command word: "G1" in "G1 X1" (the space may be missing).
 _CODE_RE = re.compile(r"^([GM]\d+)")
 ARC_STEP_DEG = 12.0
 
@@ -460,9 +439,8 @@ def plates_in_output(path):
 
 
 def gcode_text(path, plate=None):
-    """The G-code text of one plate of a produced file, whatever the
-    slicer wrote: .gcode.3mf (Orca family), .gcode or .bgcode
-    (PrusaSlicer). Raises ValueError with plain words when the file
+    """The G-code text of one plate of a produced file: a .gcode.3mf or
+    a plain .gcode. Raises ValueError with plain words when the file
     holds no G-code for that plate."""
     path = Path(path)
     if path.suffix.lower() == ".3mf":
@@ -476,10 +454,7 @@ def gcode_text(path, plate=None):
         with zipfile.ZipFile(path) as z:
             return z.read(f"Metadata/plate_{plate}.gcode").decode(
                 "utf-8", "replace")
-    data = path.read_bytes()
-    if bgcode.is_binary(data):
-        return bgcode.gcode_text(data)
-    return data.decode("utf-8", "replace")
+    return path.read_bytes().decode("utf-8", "replace")
 
 
 def read(path, plate=None):

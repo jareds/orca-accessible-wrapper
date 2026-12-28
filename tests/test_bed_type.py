@@ -2,7 +2,7 @@
 SuperTack, Cool...) on the Adhesion tab - asked for by a blind user in
 December 2026: Orca-Accessible-Wrapper showed the plate but could not change it.
 
-Only the values each slicer's engine was verified to honour are
+Only the values OrcaSlicer's engine was verified to honour are
 offered (2026-12-05, docs/log.md): an unknown curr_bed_type is sliced
 as a Cool Plate without a word, so offering one would be a trap.
 
@@ -17,11 +17,7 @@ import zipfile
 
 import support
 import webui
-from backends import (anycubic_texts, bambu_texts, creality_texts,
-                      orca_texts, prusa_texts)
-
-# PrusaSlicer has no plate types at all.
-UNVERIFIED = (prusa_texts,)
+import settings_catalog
 from slicer_project import ProjectError
 from support import ProjectSession
 
@@ -34,39 +30,15 @@ class Case(unittest.TestCase):
         self.project = support.copy_test_project(self.sandbox)
 
     def session(self):
-        s = ProjectSession(self.project)
-        s.bed_types = bambu_texts.BED_TYPES
-        return s
+        return ProjectSession(self.project)
 
 
 class ListTests(unittest.TestCase):
 
     def test_every_offered_type_names_a_temperature_key(self):
-        for texts in (bambu_texts, orca_texts, anycubic_texts,
-                      creality_texts):
-            for value, words, temp_key in texts.BED_TYPES:
-                self.assertTrue(temp_key.endswith("_plate_temp"), value)
-                self.assertTrue(words)
-
-    def test_unverified_slicers_offer_no_plate_type(self):
-        for texts in UNVERIFIED:
-            self.assertFalse(getattr(texts, "BED_TYPES", ()))
-
-    def test_creality_never_offers_names_its_engine_ignores(self):
-        values = {v for v, _w, _k in creality_texts.BED_TYPES}
-        # Each of these sliced as a Cool Plate in the 2026-12-06 probe.
-        for ignored in ("Supertack Plate", "Textured Cool Plate",
-                        "Smooth PEI Plate", "Cool Plate (SuperTack)"):
-            self.assertNotIn(ignored, values)
-        self.assertIn("Epoxy Resin Plate", values)
-
-    def test_bambu_never_offers_names_its_engine_ignores(self):
-        values = {v for v, _w, _k in bambu_texts.BED_TYPES}
-        # Each of these sliced as a Cool Plate in the 2026-12-05 probe.
-        for ignored in ("Textured Cool Plate", "Smooth PEI Plate",
-                        "Epoxy Resin Plate", "Cool Plate (SuperTack)"):
-            self.assertNotIn(ignored, values)
-
+        for value, words, temp_key in settings_catalog.BED_TYPES:
+            self.assertTrue(temp_key.endswith("_plate_temp"), value)
+            self.assertTrue(words)
 
 class SessionTests(Case):
 
@@ -82,6 +54,7 @@ class SessionTests(Case):
 
     def test_no_choices_without_a_list(self):
         s = ProjectSession(self.project)
+        s.bed_types = ()
         self.assertEqual(s.bed_type_choices(), [])
 
     def test_staging_a_plate_type_labels_it_plainly(self):
@@ -128,7 +101,6 @@ class SessionTests(Case):
 class AdhesionTabTests(Case):
 
     def test_the_chooser_is_on_the_adhesion_tab(self):
-        import settings_catalog
         html = webui.render_curated_tab(self.session(), "adhesion",
                                         settings_catalog.ADHESION)
         self.assertIn('<select id="f-bed_type" name="bed_type"', html)
@@ -137,7 +109,6 @@ class AdhesionTabTests(Case):
                       html)
 
     def test_an_unoffered_current_value_is_kept_by_default(self):
-        import settings_catalog
         s = self.session()
         s.settings["curr_bed_type"] = "Textured Cool Plate"
         html = webui.render_curated_tab(s, "adhesion",
@@ -146,7 +117,6 @@ class AdhesionTabTests(Case):
                       'Plate (keep it)</option>', html)
 
     def test_other_tabs_do_not_show_it(self):
-        import settings_catalog
         html = webui.render_curated_tab(self.session(), "quality",
                                         settings_catalog.QUALITY)
         self.assertNotIn('name="bed_type"', html)

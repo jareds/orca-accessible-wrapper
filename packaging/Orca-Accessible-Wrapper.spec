@@ -10,8 +10,8 @@ ONE-FOLDER layout (Orca-Accessible-Wrapper.exe beside an _internal folder) - it
 starts faster than a one-file bundle and draws fewer antivirus false
 positives. No console window: the program is its own window
 (app\appwindow.py). Everything the app reads at run time travels as
-data: the static folder (stylesheet, scripts, the vendored Three.js),
-PrusaSlicer's defaults file, and the 3MF engine from tools\ (imported
+data: the static folder (stylesheet, scripts, the vendored Three.js)
+and the 3MF engine from tools\ (imported
 as a module, so it lives in the bundle's module archive). The data
 list is built from the folder contents, so a new static file can
 never be forgotten.
@@ -27,7 +27,6 @@ from version import VERSION  # noqa: E402
 
 datas = [(str(p), "static") for p in sorted((APP / "static").iterdir())
          if p.is_file()]
-datas.append((str(APP / "prusa_defaults.ini"), "."))
 
 # STEP support (app\step_mesh.py): cascadio's compiled core and the
 # OpenCASCADE DLLs beside it, copied as FILES into the same two
@@ -48,14 +47,12 @@ datas += [(str(p), "cascadio")
 
 a = Analysis(
     [str(APP / "orca_accessible_wrapper_window.py")],
-    pathex=[str(APP), str(ROOT / "tools"), str(APP / "backends")],
+    pathex=[str(APP), str(ROOT / "tools")],
     binaries=binaries,
     datas=datas,
-    # Reached through the registry / sys.path tricks PyInstaller's
-    # import scan cannot follow.
-    hiddenimports=["edit_bambu_3mf", "backends", "backends.bambu",
-                   "backends.creality", "backends.orca", "backends.prusa",
-                   "backends.anycubic", "webview.platforms.edgechromium",
+    # Reached through sys.path tricks PyInstaller's import scan cannot
+    # follow.
+    hiddenimports=["edit_bambu_3mf", "webview.platforms.edgechromium",
                    "webview.platforms.winforms"],
     hookspath=[],
     hooksconfig={},

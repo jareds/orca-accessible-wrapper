@@ -5,14 +5,12 @@ arrange - Edis's asks of 2026-09-08 ("if I have an object but I want
 Everything is staged, reviewed and written through the same safe
 save as every other change. What is pinned here:
 
-- a copy is a full object in the Bambu family (its own mesh file,
-  rels entry, model_settings block, plate membership, assemble
-  lines) and an inline object in a PrusaSlicer project; copies are
+- a copy is a full object (its own mesh file, rels entry,
+  model_settings block, plate membership, assemble lines); copies are
   numbered past the ones that exist; the written file verifies and
   every copy's shape reads back;
 - copies and added models are laid out with the rest of the plate,
-  spilling onto NEW plates when they do not fit (Bambu family) or
-  refused in words with the sizes (PrusaSlicer);
+  spilling onto NEW plates when they do not fit;
 - removal drops the object everywhere (and an unreferenced mesh file),
   refuses the last object, and drops the object's other staged
   changes;
@@ -37,21 +35,12 @@ from http.server import ThreadingHTTPServer
 
 import support
 import config_store
-import geometry
 import newjob
-import object_ops
-import prusa_format
-import prusa_newjob
 import server
 import viewport
-import webui
 from errors import ProjectError
-from prusa_project import PrusaProjectSession
 from support import ProjectSession
 import edit_bambu_3mf as engine
-
-COREONE = (support.REPO_ROOT / "testdata"
-           / "blind-benchy-core-one-built-by-accessslice-from-prusaslicer-presets.3mf")
 
 
 def _no_overlap(session):
@@ -321,73 +310,6 @@ class BambuObjectOps(unittest.TestCase):
         self.assertIn("Settings", str(ctx.exception))
 
 
-class PrusaObjectOps(unittest.TestCase):
-    def setUp(self):
-        self.sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
-        self.path = self.sandbox / "core-one.3mf"
-        shutil.copy2(COREONE, self.path)
-        self.s = PrusaProjectSession(self.path)
-
-    def test_copies_and_removal_in_the_inline_format(self):
-        oid = self.s.objects()[0]["id"]
-        self.s.stage_copy(oid, 2)
-        self.s.save()
-        objs = self.s.objects()
-        self.assertEqual([o["name"] for o in objs], [
-            "blind-benchy.stl", "blind-benchy.stl (copy 1)",
-            "blind-benchy.stl (copy 2)"])
-        self.assertEqual(len({o["id"] for o in objs}), 3)
-        self.assertTrue(_no_overlap(self.s))
-        for o in objs:
-            self.assertTrue(self.s.object_shape(o["id"]))
-        entries = prusa_format.object_entries(self.s.ms_xml)
-        self.assertEqual(len(entries), 3)
-        self.assertEqual(self.s._verify(list(self.s.entries),
-                                        len(self.s.settings)), [])
-        self.s.stage_remove(objs[1]["id"])
-        self.s.save()
-        self.assertEqual([o["id"] for o in self.s.objects()],
-                         [objs[0]["id"], objs[2]["id"]])
-        self.assertEqual(len(prusa_format.object_entries(self.s.ms_xml)), 2)
-
-    def test_one_bed_means_no_new_plates_and_honest_refusals(self):
-        oid = self.s.objects()[0]["id"]
-        with self.assertRaises(ProjectError) as ctx:
-            self.s.stage_new_plate(oid)
-        self.assertIn("single bed", str(ctx.exception))
-        self.s.stage_scale(oid, "400")
-        self.s.save()
-        with self.assertRaises(ProjectError) as ctx:
-            self.s.stage_copy(oid, 1)
-        text = str(ctx.exception)
-        self.assertIn("Footprints:", text)
-        self.assertNotIn("new plates", text)
-
-    def test_add_model_through_the_fake_export(self):
-        script = support.make_fake_prusa_engine(self.sandbox)
-        entries = engine.load_entries(COREONE)
-        del entries[prusa_format.CONFIG_ENTRY]
-        fixture = self.sandbox / "cli-export.3mf"
-        engine.save_entries(fixture, entries)
-        original = prusa_newjob.build_export_command
-        prusa_newjob.build_export_command = (
-            lambda exe, models, out, centre:
-            [sys.executable, str(script), out, "export", str(fixture)])
-        self.addCleanup(setattr, prusa_newjob, "build_export_command",
-                        original)
-        stl = self.sandbox / "another.stl"
-        stl.write_bytes(b"\0" * 84)
-        names, _notes = self.s.stage_add_model(str(stl), "fake.exe")
-        self.assertEqual(len(names), 1)
-        self.s.save()
-        objs = self.s.objects()
-        self.assertEqual(len(objs), 2)
-        self.assertTrue(_no_overlap(self.s))
-        self.assertEqual(self.s._verify(list(self.s.entries),
-                                        len(self.s.settings)), [])
-
-
 # ------------------------------------------------------- over HTTP
 
 class F:
@@ -407,9 +329,9 @@ def setUpModule():
     fake_exe = support.make_fake_orca(F.sandbox)
     F.old_config = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
-    config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
+    config_store.save({"slicer_exe": str(fake_exe),
                        "projects_dir": str(projects),
-                       "known_printers": ["Bambu Lab H2C 0.4 nozzle"]})
+                       "printers": ["Bambu Lab H2C 0.4 nozzle"]})
     F.old_appdata = os.environ.get("APPDATA")
     os.environ["APPDATA"] = str(F.sandbox / "AppData")
     server.state["session"] = None

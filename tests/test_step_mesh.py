@@ -20,18 +20,18 @@ import unittest
 from pathlib import Path
 
 import support
-import backends
+import newjob
+import orca_engine
+import orca_presets
 import newjob
 import step_mesh
 from errors import ProjectError
-from support import ProjectSession
 
 HAVE_CASCADIO = step_mesh.load_kernel() is not None
 
 SPACER = support.REPO_ROOT / "testdata" / "spacer-20mm-saved-as-step.STEP"
 SPACER_VOLUME = math.pi * (10 ** 2 - 4 ** 2) * 10
 X1C = "Bambu Lab X1 Carbon 0.4 nozzle"
-KOBRA = "Anycubic Kobra S1 0.4 nozzle"
 
 
 def read_binary_stl(path):
@@ -253,28 +253,17 @@ class RealStepJobTests(unittest.TestCase):
         self.sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
 
-    def _family(self, key, exe, printer):
-        backend = backends.get_backend(key)
-        if printer not in backend.profiles.list_presets(exe, "machine"):
-            self.skipTest(f"{printer} is not installed in "
-                          f"{backend.display_name}")
-        donor = backend.newjob.find_donor([], printer)
-        target = backend.newjob.unique_target(self.sandbox, SPACER)
-        backend.newjob.create_project(exe, donor, [SPACER], target)
-        built = backend.open_project(target, slicer_exe=exe)
-        self.assertEqual(len(built.objects()), 1)
-        job = backend.engine.SliceJob(exe, target)
-        job.wait(600)
-        self.assertEqual(job.status, "done", job.report)
-
     @unittest.skipUnless(support.real_orca_exe(), "OrcaSlicer not installed")
     def test_orca_builds_and_slices_a_step_model(self):
-        self._family("orca", str(support.real_orca_exe()), X1C)
-
-    @unittest.skipUnless(support.real_anycubic_exe(),
-                         "Anycubic Slicer Next not installed")
-    def test_anycubic_builds_and_slices_a_step_model(self):
-        self._family("anycubic", str(support.real_anycubic_exe()), KOBRA)
+        exe = str(support.real_orca_exe())
+        self.assertTrue(orca_presets.is_printer(exe, X1C))
+        target = newjob.unique_target(self.sandbox, SPACER)
+        newjob.create_from_presets(exe, X1C, [SPACER], target)
+        built = support.ProjectSession(target, slicer_exe=exe)
+        self.assertEqual(len(built.objects()), 1)
+        job = orca_engine.SliceJob(exe, target)
+        job.wait(600)
+        self.assertEqual(job.status, "done", job.report)
 
 
 if __name__ == "__main__":

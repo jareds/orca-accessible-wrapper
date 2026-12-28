@@ -40,7 +40,6 @@ import urllib.parse
 from http.server import ThreadingHTTPServer
 
 import support
-import backends
 import config_store
 import edit_bambu_3mf as engine
 import geometry
@@ -253,12 +252,8 @@ class CrealityDodecagonTests(unittest.TestCase):
         self.project = self.sandbox / "dodecagon.3mf"
         shutil.copy2(DODECAGON, self.project)
 
-    def test_both_backends_carry_the_same_preflight_part(self):
-        self.assertIs(backends.get_backend("creality").preflight, preflight)
-        self.assertIs(backends.get_backend("bambu").preflight, preflight)
-
     def test_the_creality_project_is_checked_with_the_same_keys(self):
-        s = backends.get_backend("creality").open_project(self.project)
+        s = ProjectSession(self.project)
         self.assertEqual(s.settings["enable_support"], "0")
         self.assertEqual(texts(s), [])
         report = preflight.object_overhang(s, s.objects()[0]["id"], 30)
@@ -289,7 +284,7 @@ class SendPageTests(unittest.TestCase):
         fake_exe = support.make_fake_orca(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
-        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         H.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(H.sandbox / "AppData")
@@ -509,8 +504,7 @@ class CrealityClearanceTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
         self.project = self.sandbox / "dodecagon.3mf"
         shutil.copy2(DODECAGON, self.project)
-        self.session = backends.get_backend("creality").open_project(
-            self.project)
+        self.session = ProjectSession(self.project)
 
     def test_one_object_under_the_lid_is_quiet_by_object(self):
         self.session.stage_setting("print_sequence", "by object")
@@ -627,7 +621,7 @@ class PlacementCheckTests(ProjectCase):
     def test_the_dodecagon_through_creality_is_quiet(self):
         project = self.sandbox / "dodecagon.3mf"
         shutil.copy2(DODECAGON, project)
-        s = backends.get_backend("creality").open_project(project)
+        s = ProjectSession(project)
         self.assertEqual(preflight.placement_warnings(s), [])
 
 

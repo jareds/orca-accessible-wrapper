@@ -138,7 +138,7 @@ class PlacementFormTests(unittest.TestCase):
         fake_exe = support.make_fake_orca(cls.sandbox)
         cls.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = cls.sandbox / "config.json"
-        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         cls.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(cls.sandbox / "AppData")

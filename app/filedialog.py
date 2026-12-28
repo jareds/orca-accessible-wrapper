@@ -29,8 +29,6 @@ KINDS = {
                 "*.stl;*.step;*.stp;*.obj;*.3mf")]),
     "project": ("Choose the project file",
                 [("Project files (3MF)", "*.3mf")]),
-    "gcode": ("Choose the print file",
-              [("Print files (G-code)", "*.gcode;*.bgcode;*.gcode.3mf")]),
     "exe": ("Choose the slicer program",
             [("Programs", "*.exe")]),
     "folder": ("Choose the folder", []),

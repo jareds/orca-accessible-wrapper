@@ -445,7 +445,7 @@ class AutoPlacementHttpTests(unittest.TestCase):
         fake_exe = support.make_fake_orca(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
-        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         H.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(H.sandbox / "AppData")

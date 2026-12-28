@@ -65,16 +65,8 @@ Not tried yet; these packages should bring everything:
     sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 libsecret-1-0 \
         libgl1 libegl1 libopengl0 libgstreamer-plugins-base1.0-0
 
-## Printers
-
-Until OrcaSlicer's own window has been started once, its config folder
-(`~/.config/OrcaSlicer/system`) does not exist and only Bambu Lab's
-printers are offered.
-
 ## Tests
 
     mise run test
 
-Four tests of Creality Print's command line (`TestCreality73Engine`)
-fail on Linux: they need its Windows program name. Tests that need a
-slicer which is not installed are skipped.
+Tests that need OrcaSlicer are skipped when it is not installed.

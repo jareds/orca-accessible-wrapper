@@ -19,35 +19,15 @@ can meet, which is why Orca-Accessible-Wrapper is built this way.
 from html import escape as esc
 
 
-import engine_driver
 import filedialog
 import geometry
 import layer_events
+import orca_engine
+import orca_program
 from version import VERSION
 import step_mesh
 import toolpath
 import viewport
-# The settings catalog is reached through session.catalog: each
-# backend brings its own (Bambu's for the Orca family,
-# PrusaSlicer's for its own key names).
-
-# Spoken names for shortcut actions when no backend texts are at hand
-# (direct render calls in tests); with texts the slicer's real keys
-# from texts.SHORTCUTS are used.
-_SHORTCUT_FALLBACKS = {
-    "import": "the import shortcut",
-    "save_project_as": "the save-project-as shortcut",
-}
-
-
-def _shortcut(texts, action):
-    """The slicer's keyboard shortcut for an action (part 5 texts)."""
-    table = getattr(texts, "SHORTCUTS", None)
-    if table and action in table:
-        return table[action]
-    return _SHORTCUT_FALLBACKS.get(action, action)
-
-
 # The editor's tab list: (url part, shown name).
 EDITOR_TABS = [
     ("quality", "Quality"),
@@ -206,236 +186,154 @@ def _button_form(action, label, hidden=None, cls="", confirm_note=None):
 # ---------------------------------------------------------------- screens
 
 
-def render_setup(config, detected_exe, slicers, configured=False,
-                 texts=None, paths=None):
-    """Screen 1 - first-run setup, later reachable as Settings.
-
-    paths: slicer id -> the program path to put in the field when
-    that radio is chosen (the last saved one, else detected, else
-    ""); app.js swaps the field the moment the choice changes, and
-    the save does the same swap without script."""
-    paths = paths or {}
-    slicer_current = config.get("slicer", "bambu")
-    current_name = next((name for value, name, _s in slicers
-                         if value == slicer_current), "your slicer")
-    radios = []
-    for value, name, supported in slicers:
-        checked = ' checked' if value == slicer_current and supported else ""
-        disabled = "" if supported else " disabled"
-        note = "" if supported else \
-            ' <span class="hint">(coming later - not yet supported)</span>'
-        radios.append(
-            f'<label class="radio-row"><input type="radio" name="slicer" '
-            f'value="{value}"{checked}{disabled} '
-            f'data-exe="{esc(paths.get(value, ""))}" '
-            f'data-name="{esc(name)}"> {esc(name)}{note}</label>'
-        )
+def render_setup(config, detected_exe, default_projects, configured=False,
+                 msg=None):
+    """Where OrcaSlicer and the projects folder are: the first thing a
+    new user sees, later reachable as Settings."""
     exe_value = config.get("slicer_exe") or detected_exe or ""
-    example = getattr(texts, "EXE_EXAMPLE", "")
-    exe_note = (
-        f"Orca-Accessible-Wrapper found {esc(current_name)} at {esc(detected_exe)}. "
-        "If that is right, leave the field as it is."
-        if detected_exe and not config.get("slicer_exe")
-        else "Full path to the slicer program"
-             + (f", for example {esc(example)}" if example else "")
-    )
-    supported_names = [name for _v, name, s in slicers if s]
-    only = " and ".join(supported_names) or "no slicer"
-    only_verb = "is" if len(supported_names) == 1 else "are"
-    projects_value = config.get("projects_dir", "")
-
+    if config.get("slicer_exe"):
+        exe_note = "The full path to OrcaSlicer's program."
+    elif detected_exe:
+        exe_note = (f"Orca-Accessible-Wrapper found OrcaSlicer at "
+                    f"{esc(detected_exe)}. If that is right, leave the "
+                    "field as it is.")
+    else:
+        exe_note = ("OrcaSlicer was not found in its standard install "
+                    "places. If it is not installed yet, install it first; "
+                    "it is a free download from github.com/OrcaSlicer/OrcaSlicer. "
+                    "Otherwise "
+                    "give the full path to its program, for example "
+                    f"{esc(orca_program.EXE_EXAMPLE)}")
+    projects_value = config.get("projects_dir") or default_projects
     if configured:
         heading = "<h1>Orca-Accessible-Wrapper settings</h1>"
-        intro = ("<p>Change any of these whenever you like - nothing here "
-                 "is set in stone. Your choices apply from the next "
-                 "action onward.</p>"
-                 '<p><a href="/welcome">Run the setup wizard again</a> '
-                 "- step by step for a printer, including installing "
-                 "the slicer.</p>")
-        finish = "Save settings"
+        intro = ('<p>Your printers have <a href="/printers">a page of their '
+                 "own</a>.</p>")
+        button = "Save settings"
     else:
-        heading = "<h1>Welcome to Orca-Accessible-Wrapper - one-minute setup</h1>"
-        intro = ("<p>Three questions to get going. You can change every "
-                 "answer later at any time, under Settings on the home "
-                 "page.</p>")
-        finish = "Finish setup"
+        heading = "<h1>Welcome to Orca-Accessible-Wrapper</h1>"
+        intro = ("<p>Two questions to get going, then you choose your "
+                 "printer. You can change every answer later, under "
+                 "Settings.</p>")
+        button = "Save and continue"
     body = f"""
 {heading}
 {intro}
 <form method="post" action="/setup">
-  <fieldset>
-    <legend><h2>1. Which slicer do you use?</h2></legend>
-    {''.join(radios)}
-    <p class="hint">Only {esc(only)} {only_verb} supported so far; the
-    other slicers are on the roadmap and will appear here as choices
-    when they are ready. Switching slicers later is always
-    possible.</p>
-  </fieldset>
-  <fieldset>
-    <legend><h2>2. Where should print projects live?</h2></legend>
-    <p>New projects are created in this folder, and the Open a project
-    page lists what is in it. The folder is created if it does not
-    exist.</p>
-    <label for="projects_dir">Projects folder</label>
-    <input type="text" id="projects_dir" name="projects_dir"
-           value="{esc(projects_value)}" size="60" required>
-    {browse_button("projects_dir", "folder", "the folder")}
-  </fieldset>
-  <fieldset>
-    <legend><h2>3. Where is your slicer installed?</h2></legend>
-    <p id="exe-note" aria-live="polite">{exe_note}</p>
-    <label for="slicer_exe">Slicer program path</label>
-    <input type="text" id="slicer_exe" name="slicer_exe"
-           value="{esc(exe_value)}" size="60" required>
-    {browse_button("slicer_exe", "exe", "the program")}
-  </fieldset>
-  <button class="primary" id="btn-finish-setup">{esc(finish)}</button>
-</form>
-"""
-    return page("Settings" if configured else "Setup", body)
-
-
-# ---------------------------------------------------------------- wizard
-
-
-def render_wizard_choose(printers, current="", configured=False, msg=None):
-    """The setup wizard's first page: which printer is this for.
-
-    printers: wizard.PRINTERS rows (id, name, slicer, tested); the
-    tested ones are said to be tested, the rest untested so far."""
-    def radio(pid, name, tested):
-        checked = " checked" if pid == current else ""
-        note = "" if tested else " - not tested yet"
-        return (f'<label class="radio-row"><input type="radio" '
-                f'name="printer" value="{esc(pid)}"{checked} required> '
-                f"{esc(name)}{note}</label>")
-    tested = "".join(radio(p, n, t) for p, n, _s, t in printers if t)
-    others = "".join(radio(p, n, t) for p, n, _s, t in printers if not t)
-    leave = ('<p><a href="/">Leave the wizard and go home</a> - nothing '
-             "you set up before is changed.</p>" if configured else "")
-    body = f"""
-<h1>Welcome to Orca-Accessible-Wrapper - setup wizard</h1>
-<p>This wizard takes you through everything Orca-Accessible-Wrapper needs, one
-step per page: installing your slicer, and saving one first project. Each
-page says exactly what to do and has a button for the next step. It
-takes about ten minutes, most of it in the slicer's installer.</p>
-<form method="post" action="/welcome">
-<fieldset>
-  <legend><h2>Which printer is this for?</h2></legend>
-  <h3>Tested with Orca-Accessible-Wrapper</h3>
-  {tested}
-  <h3>Not tested yet - expected to work the same way</h3>
-  {others}
-</fieldset>
-<p class="hint">Have more than one printer? Choose one now; this
-wizard can be run again for the next one from Help and tour, or from
-Settings.</p>
-<button class="primary" id="wizard-start">Start the wizard</button>
-</form>
-{leave}
-"""
-    return page("Setup wizard", body, msg=msg)
-
-
-def _wizard_button(number, action, label, cls="", button_id=""):
-    ident = f' id="{esc(button_id)}"' if button_id else ""
-    klass = f' class="{esc(cls)}"' if cls else ""
-    return (f'<form method="post" action="/welcome/{number}" '
-            f'class="inline-form"><input type="hidden" name="action" '
-            f'value="{esc(action)}"><button{klass}{ident}>{esc(label)}'
-            "</button></form>")
-
-
-def render_wizard_step(printer_name, number, total, title, kind,
-                       text_html="", values=None, configured=False,
-                       msg=None):
-    """One step of the setup wizard. kind is wizard.KINDS' value; the
-    text is the step's own HTML from wizard.py; values carries what
-    the step's form needs (paths, address, found projects, checks)."""
-    v = values or {}
-    if kind == "folders":
-        exe_note = (f"Orca-Accessible-Wrapper found {esc(v.get('slicer_name', ''))} at "
-                    f"{esc(v.get('detected', ''))}. If that is right, "
-                    "leave the field as it is."
-                    if v.get("detected") else
-                    f"Orca-Accessible-Wrapper did not find {esc(v.get('slicer_name', ''))}"
-                    " in its standard install folder. Type the full path "
-                    "to its program"
-                    + (f", for example {esc(v['example'])}"
-                       if v.get("example") else "")
-                    + " - or install it first and come back to this "
-                    "page.")
-        action = f"""
-<p>Orca-Accessible-Wrapper keeps your print projects in one folder on this
-computer. It is created if it does not exist yet; the suggested place
-is fine for almost everyone.</p>
-<form method="post" action="/welcome/{number}">
-<input type="hidden" name="action" value="folders">
-<div class="setting-row">
+  <h2>Where is OrcaSlicer installed?</h2>
+  <p id="exe-note">{exe_note}</p>
+  <label for="slicer_exe">OrcaSlicer program path</label>
+  <input type="text" id="slicer_exe" name="slicer_exe"
+         value="{esc(exe_value)}" size="60" aria-describedby="exe-note">
+  {browse_button("slicer_exe", "exe", "the program")}
+  <h2>Where should print projects live?</h2>
+  <p id="projects-note">New projects are created in this folder, and the
+  Open a project page lists what is in it. The folder is created if it
+  does not exist.</p>
   <label for="projects_dir">Projects folder</label>
   <input type="text" id="projects_dir" name="projects_dir"
-         value="{esc(v.get('projects_dir', ''))}" size="60" required>
+         value="{esc(projects_value)}" size="60" required
+         aria-describedby="projects-note">
   {browse_button("projects_dir", "folder", "the folder")}
-</div>
-<h2>Where is {esc(v.get('slicer_name', 'the slicer'))} installed?</h2>
-<p id="exe-note">{exe_note}</p>
-<div class="setting-row">
-  <label for="slicer_exe">Slicer program path</label>
-  <input type="text" id="slicer_exe" name="slicer_exe"
-         value="{esc(v.get('slicer_exe', ''))}" size="60">
-  {browse_button("slicer_exe", "exe", "the program")}
-</div>
-<button class="primary" id="wizard-next">Save and go to the next
-step</button>
-</form>"""
-    elif kind == "project":
-        found = v.get("projects") or []
-        if found:
-            items = "".join(
-                f"<li>{esc(name)}"
-                + (f" - for the printer {esc(printer)}" if printer else "")
-                + "</li>" for name, printer in found)
-            found_html = (f"<h2>Found in the projects folder</h2>"
-                          f"<ul>{items}</ul><p>That is all Orca-Accessible-Wrapper "
-                          "needs. Go on to the last step.</p>")
-        else:
-            found_html = ("<h2>Found in the projects folder</h2><p>No "
-                          "project yet. Save one from the slicer as "
-                          "described above, then check again.</p>")
-        action = f"""
-{found_html}
-<div class="actions">
-{_wizard_button(number, 'check', 'Check the projects folder', button_id='wizard-check')}
-{_wizard_button(number, 'next', 'Done - next step', cls='primary', button_id='wizard-next')}
-</div>"""
-    elif kind == "finish":
-        checks = "".join(f"<li>{esc(line)}</li>"
-                         for line in v.get("checks", []))
-        action = f"""
-<h2>What Orca-Accessible-Wrapper found</h2>
-<ul>{checks}</ul>
-<p>Anything still missing can be finished later: Settings changes the
-folder and the slicer, and this wizard runs again from Help and tour.</p>
-{_wizard_button(number, 'finish', 'Finish setup', cls='primary', button_id='wizard-finish')}"""
-    else:
-        action = _wizard_button(number, "next", "Done - next step",
-                                cls="primary", button_id="wizard-next")
-    back = ("/welcome" if number <= 1 else f"/welcome/{number - 1}")
-    leave = (' <a href="/">Leave the wizard and go home</a>'
-             if configured else "")
-    body = f"""
-<h1>{esc(title)}</h1>
-<p class="hint">Setup wizard for the {esc(printer_name)}: step {number}
-of {total}.</p>
-{text_html}
-{action}
-<p><a href="{back}">Back to the previous step</a>{leave}</p>
+  <p><button class="primary" id="btn-finish-setup">{button}</button></p>
+</form>
 """
-    return page(f"Setup wizard, step {number} of {total}", body, msg=msg)
+    return page("Settings" if configured else "Setup", body, msg=msg)
 
 
-def render_home(config, recents, msg=None, slicer_name="your slicer"):
-    """Screen 2 - home. recents: list of (path, display_line)."""
+def render_printers(mine, makers, maker, search, found, total, problem="",
+                    first=False, msg=None):
+    """Your printers, and every printer OrcaSlicer supports.
+
+    mine: the names the user chose. makers: (id, shown name, number of
+    printers). maker, search: what was asked for. found: the printers to
+    list, or None when nothing was asked; total: how many there were
+    before the list was cut short. problem: why there is no list.
+    """
+    if mine:
+        rows = "".join(
+            "<li>" + esc(name) + " "
+            + _button_form("/printers", f"Remove {name}",
+                           hidden={"action": "remove", "printer": name})
+            + "</li>" for name in mine)
+        yours = f'<ul class="plain-list">{rows}</ul>'
+        if first:
+            yours += ('<p><a class="button primary" href="/tour?first=1">'
+                      "Continue to the tour</a></p>")
+        else:
+            yours += ('<p><a class="button primary" href="/start">Start a '
+                      "new print job</a></p>")
+    else:
+        yours = ("<p>None chosen yet. Choose your printer from the list "
+                 "below. If your printer has more than one nozzle size, "
+                 "choose the one with the nozzle that is fitted.</p>")
+    options = ['<option value="">Every manufacturer</option>']
+    for value, name, count in makers:
+        chosen = " selected" if value == maker else ""
+        options.append(f'<option value="{esc(value)}"{chosen}>{esc(name)} '
+                       f"({count})</option>")
+    everything = sum(count for _v, _n, count in makers)
+
+    results = ""
+    if found is not None:
+        where = next((n for v, n, _c in makers if v == maker), "")
+        about = " ".join(filter(None, (
+            f"from {where}" if where else "",
+            f"matching {search}" if search else "")))
+        if found:
+            count = f"{total} printer{'' if total == 1 else 's'}"
+            cut = (f"<p>These are the first {len(found)}. Choose a "
+                   "manufacturer or add a word to the search to narrow "
+                   "them down.</p>" if total > len(found) else "")
+            checked = " checked" if len(found) == 1 else ""
+            radios = "".join(
+                '<label class="radio-row"><input type="radio" '
+                f'name="printer" value="{esc(name)}"{checked}> '
+                + esc(name)
+                + (" (already one of yours)" if name in mine else "")
+                + "</label>" for name in found)
+            results = f"""
+<h2 id="found" tabindex="-1">{esc(f"{count} {about}")}</h2>
+{cut}
+<form method="post" action="/printers">
+  <input type="hidden" name="maker" value="{esc(maker)}">
+  <input type="hidden" name="q" value="{esc(search)}">
+  <fieldset>
+    <legend>Printer and nozzle size</legend>
+    {radios}
+  </fieldset>
+  <button class="primary" id="btn-add-printer">Add to my printers</button>
+</form>"""
+        else:
+            results = (f'\n<h2 id="found" tabindex="-1">No printer {esc(about)}</h2>'
+                       "<p>Try fewer words, or choose the manufacturer "
+                       "without a search.</p>")
+    choose = f"""
+<h2>Choose from every printer OrcaSlicer supports</h2>
+<p>{everything} printers, counting each nozzle size separately. Choose a
+manufacturer, type part of the name, or both.</p>
+<form method="get" action="/printers#found">
+  <p><label for="maker">Manufacturer</label><br>
+  <select id="maker" name="maker">{"".join(options)}</select></p>
+  <p><label for="q">Part of the name, for example "mini 0.4"</label><br>
+  <input type="text" id="q" name="q" value="{esc(search)}"></p>
+  <button id="btn-show-printers">Show printers</button>
+</form>
+{results}"""
+    if problem:
+        choose = f'<p class="unsaved-note">{esc(problem)}</p>'
+    body = f"""
+<h1>Printers</h1>
+<h2>Your printers</h2>
+{yours}
+{choose}
+<p><a href="/">Home</a></p>
+"""
+    return page("Printers", body, msg=msg)
+
+
+def render_home(recents, printers, msg=None):
+    """Home. recents: list of (path, display_line)."""
     recent_html = ""
     if recents:
         items = "".join(
@@ -448,14 +346,14 @@ def render_home(config, recents, msg=None, slicer_name="your slicer"):
 <h2>Recent projects</h2>
 <ul class="plain-list">{items}</ul>"""
 
+    mine = (f"Yours: {', '.join(printers)}." if printers
+            else "None chosen yet - choose yours first.")
     body = f"""
 <div class="hero">
 <h1>Orca-Accessible-Wrapper</h1>
-<p>Your accessible slicer. Print jobs are created, edited and sliced
+<p>OrcaSlicer, made accessible. Print jobs are created, edited and sliced
 right here, ending in a G-code file for your printer. Getting that file
 to the printer is up to you.</p>
-<p>Active slicer: <strong>{esc(slicer_name)}</strong> - changeable
-any time under <a href="/setup">Settings</a>.</p>
 <h2>Start</h2>
 <div class="actions">
 <a class="button primary" href="/start">Start a new print job</a>
@@ -467,10 +365,9 @@ any time under <a href="/setup">Settings</a>.</p>
 <ul class="link-cards">
 <li><a href="/tour"><strong>Help and tour</strong> How Orca-Accessible-Wrapper
 works and how to move around it - read it any time.</a></li>
-<li><a href="/setup"><strong>Settings</strong> Change your slicer,
-projects folder or slicer path at any time.</a></li>
-<li><a href="/welcome"><strong>Setup wizard</strong> Step by step for
-a printer: the slicer and a first project.</a></li>
+<li><a href="/printers"><strong>Printers</strong> {esc(mine)}</a></li>
+<li><a href="/setup"><strong>Settings</strong> Where OrcaSlicer and your
+projects folder are.</a></li>
 <li><a href="/diagnostics"><strong>Diagnostics</strong> What
 Orca-Accessible-Wrapper has been doing, for when something seems off.</a></li>
 <li><a href="/limits"><strong>What Orca-Accessible-Wrapper cannot edit</strong>
@@ -504,8 +401,8 @@ TOUR_TABS = {
                   "the project's filament list), temperatures, flow, "
                   "flushing and the prime tower."),
     "presets": ("The printer, the print profile and each filament's "
-                "preset from your slicer's own library - the same choices "
-                "the slicer's top bar offers."),
+                "preset from OrcaSlicer's own library - the same choices "
+                "its own window offers."),
     "placement": ("Where every object sits on the plate, in millimetres "
                   "and in words, with rotate, scale, arrange, auto-orient, "
                   "a choice of which side faces down (the largest flat "
@@ -528,7 +425,7 @@ TOUR_TABS = {
 }
 
 
-def render_tour(slicer_name="your slicer", first=False, msg=None):
+def render_tour(first=False, msg=None):
     """The guided tour: what Orca-Accessible-Wrapper is, how a job flows, how to
     move around it with a screen reader, what every page and tab is
     for, and where to look when something is off. Shown once after
@@ -557,15 +454,15 @@ screens. A slicer project is a file full of plain text, so every
 setting in it - layer height, walls, infill, supports, filaments,
 where each object sits - can be read and changed as text. Orca-Accessible-Wrapper
 shows all of that as ordinary web-style pages that screen readers
-read, slices the project with {esc(slicer_name)}'s own slicing engine,
-and gives you the G-code file to print. {esc(slicer_name)} must be
+read, slices the project with OrcaSlicer's own slicing engine,
+and gives you the G-code file to print. OrcaSlicer must be
 installed; Orca-Accessible-Wrapper never replaces its engine, only its screens.</p>
 
 <h2 id="tour-flow">How a print job flows</h2>
 <ol>
 <li><strong>Start a new print job</strong> from the home page: choose
-the printer and give the path of your model file (an STL, 3MF or
-similar). Orca-Accessible-Wrapper builds the project itself. Or <strong>Open a
+one of your printers and give the path of your model file (an STL, STEP
+or OBJ file). Orca-Accessible-Wrapper builds the project itself. Or <strong>Open a
 project file</strong> you saved earlier.</li>
 <li><strong>Edit</strong> on the tabs - quality, strength, supports,
 adhesion, filaments, placement, everything. Changes are staged first
@@ -618,11 +515,10 @@ the links below.</li>
 model file, then straight into the editor.</li>
 <li><strong>Open a project file</strong> - the projects folder
 newest first, plus any path you type.</li>
-<li><strong>Settings</strong> - which slicer, which projects folder,
-where the slicer program is. Nothing here is set in stone.</li>
-<li><strong>Setup wizard</strong> - step by step for a printer: the
-slicer, a first project. Run it again for
-each new printer.</li>
+<li><strong>Printers</strong> - your own printers, and the list of every
+printer OrcaSlicer supports to add more from.</li>
+<li><strong>Settings</strong> - which projects folder, and where
+OrcaSlicer's program is.</li>
 <li><strong>Slice</strong> - reached from the editor's bottom bar: the
 warnings, Slice now, the report, the G-code download.</li>
 <li><strong>Diagnostics</strong> - a dated log of what Orca-Accessible-Wrapper did,
@@ -666,77 +562,36 @@ paste the end of that log.</p>
 
 <h2 id="tour-again">Reading this again</h2>
 <p><strong>Help and tour</strong> in the top navigation brings this page
-back at any time, from anywhere in Orca-Accessible-Wrapper. The setup wizard runs
-again from here too: <a href="/welcome">Run the setup wizard</a>.</p>
+back at any time, from anywhere in Orca-Accessible-Wrapper.</p>
 {bottom}
 """
     return page("Help and tour", body, msg=msg)
 
 
-def render_start(slicer_name, known, matches=None, search="", msg=None,
-                 texts=None, model_file_available=True):
-    """Screen 3 - the new job: which printer, which model file.
+def render_start(printers, last="", msg=None):
+    """The new job: which printer, which model file.
 
-    known: the user's own printers (learned from use, a short list).
-    matches: results for the search field, for the rare day a new
-    printer model is needed - the full library list was overwhelming
-    as radios or a select (Edis, 2026-08-26).
+    printers: the user's own; last: the one the last job was for, chosen
+    already (as is an only printer).
     """
-    def radio(name):
-        checked = " checked" if [name] == list(known) else ""
-        return (f'<label class="radio-row"><input type="radio" '
-                f'name="printer" value="{esc(name)}"{checked}> '
-                f"{esc(name)}</label>")
-
-    radios = "".join(radio(name) for name in known)
-
-    if matches is None:
-        results = ""
-    elif matches:
-        results = ("<h3>Search results</h3>"
-                   + "".join(radio(name) for name in matches))
-    else:
-        results = (f"<h3>Search results</h3><p>No printer matched "
-                   f"{esc(search)}.</p>")
-
-    if known or matches is not None:
-        printer_field = f"""
+    chosen = printers[0] if len(printers) == 1 else last
+    if printers:
+        radios = "".join(
+            '<label class="radio-row"><input type="radio" name="printer" '
+            f'value="{esc(name)}"{" checked" if name == chosen else ""}> '
+            f"{esc(name)}</label>" for name in printers)
+        form = f"""
+<form method="post" action="/new-job">
 <fieldset>
   <legend>Which printer is this job for?</legend>
   {radios}
-  {results}
 </fieldset>
-<p class="help">A printer picked from a search joins this short list
-for next time.</p>
-"""
-    else:
-        # An empty short list must say so, never just vanish (Edis,
-        # 2026-09-01, first Creality start page).
-        printer_field = f"""
-<fieldset>
-  <legend>Which printer is this job for?</legend>
-  <p>No printers are on your {esc(slicer_name)} short list yet.
-  Search the full printer list further down this page and pick one -
-  it joins this list for next time. Opening a project saved for a
-  printer also adds that printer by itself.</p>
-</fieldset>
-"""
-
-    search_form = f"""
-<form method="get" action="/start">
-  <p><label for="printer-search">Need a printer that is not listed?
-  Search the slicer's full printer list</label><br>
-  <input type="text" id="printer-search" name="printer_search"
-         value="{esc(search)}">
-  <button>Search printers</button></p>
-</form>"""
-    if model_file_available:
-        form = f"""
-<form method="post" action="/new-job">
-{printer_field}
+<p><a href="/printers">Add another printer</a></p>
 <h2>The model file</h2>
 <p>Give Orca-Accessible-Wrapper your model (an STL, STEP or OBJ file) and it
-creates the project itself and opens it right here.</p>
+creates the project itself and opens it right here. The settings start
+from the newest project you have saved for that printer, or from
+OrcaSlicer's own presets for the first one.</p>
 <div class="setting-row">
   <label for="model-path">Full path to the model file</label>
   <input type="text" id="model-path" name="model_path" size="70">
@@ -746,20 +601,13 @@ creates the project itself and opens it right here.</p>
 it</button>
 </form>"""
     else:
-        form = f"""
-<p>Starting straight from a model file is not available for
-{esc(slicer_name)} - its engine crashes when handed a raw model file
-(a bug in the slicer itself). Import the model in {esc(slicer_name)}
-(<kbd>{esc(_shortcut(texts, 'import'))}</kbd>), save the project into
-your projects folder
-(<kbd>{esc(_shortcut(texts, 'save_project_as'))}</kbd>), then
-<a href="/files">open it here</a>. Everything after that, including
-slicing, happens here.</p>"""
-        search_form = ""
+        form = """
+<p>You have not chosen a printer yet, and a print job is always for one
+printer.</p>
+<p><a class="button primary" href="/printers">Choose your printer</a></p>"""
     body = f"""
 <h1>Start a new print job</h1>
 {form}
-{search_form}
 <p><a class="button" href="/">Cancel</a></p>
 """
     return page("Start a new print job", body, msg=msg)
@@ -878,7 +726,7 @@ def _bottom_bar(session, return_to="/project/review"):
 def _stale_html(session, active_tab):
     """The changed-on-disk warning, on every editor page while it holds.
 
-    Shown when something else (usually Bambu Studio) rewrote the 3MF
+    Shown when something else (usually OrcaSlicer) rewrote the 3MF
     after Orca-Accessible-Wrapper read it. Saving and restoring refuse on their own
     while stale; this banner explains why and offers the way forward.
     The reload lands back on the same tab.
@@ -889,11 +737,10 @@ def _stale_html(session, active_tab):
     dropped = (f" Reloading discards your {n} staged "
                f"change{'s' if n != 1 else ''}, which describe the "
                "older version." if n else "")
-    outside = getattr(session, "slicer_name", "the slicer")
     return (
         '<div class="unsaved-note"><p>Warning: the project file was '
         f"changed outside Orca-Accessible-Wrapper - probably saved from "
-        f"{esc(outside)}. The values shown here are the older "
+        "OrcaSlicer. The values shown here are the older "
         "version, and saving is paused so the newer file cannot be "
         f"overwritten by accident.{esc(dropped)}</p>"
         + _button_form("/project/reload", "Reload the file from disk",
@@ -996,7 +843,7 @@ def _bed_type_row(session):
     """The build plate type chooser at the top of the Adhesion tab:
     only the plate types this slicer's engine is verified to honour,
     each with the bed temperature every filament gets on it. Empty
-    when the project or slicer has no such choice (PrusaSlicer)."""
+    when the project has no such choice."""
     choices = (session.bed_type_choices()
                if hasattr(session, "bed_type_choices") else [])
     if not choices:
@@ -1147,8 +994,7 @@ def _object_filament_html(session):
 
 def _number_or_text(value):
     """A number field only for values that ARE numbers - a filament
-    type ("PLA") or colour ("#FF8000") on PrusaSlicer's Filaments tab
-    needs a text field, or the browser refuses the value."""
+    type ("PLA") or colour ("#FF8000") needs a text field, or the browser refuses the value."""
     try:
         float(str(value).strip().rstrip("%"))
         return "number" if not str(value).strip().endswith("%") else "text"
@@ -1225,7 +1071,7 @@ def render_filaments_tab(session, msg=None):
 <h3>{title}</h3>
 <p class="hint">Current mapping mode: {esc(mode or 'unknown')}. Saving a
 change here always sets the mode to Manual - the only mode
-{esc(getattr(session, 'slicer_name', 'the slicer'))}
+OrcaSlicer
 reliably respects.</p>
 {''.join(rows)}""")
     map_html = "".join(map_sections)
@@ -1410,21 +1256,39 @@ each change, and what the waste is used for.</p>
     return page(title, body, msg=msg, project=session.path.name)
 
 
-def render_limits_page(slicer_name="the slicer", texts=None):
+def render_limits_page():
     """The honest-limits page: what Orca-Accessible-Wrapper cannot edit, and the way
-    around each limit. Linked from Home; needs no open project. The
-    sections are the backend's - which data is not text is a per-slicer
-    fact."""
-    if texts is not None and hasattr(texts, "limits_body_html"):
-        sections = texts.limits_body_html(esc(slicer_name))
-    else:
-        sections = ("<p>Orca-Accessible-Wrapper works on the text inside a saved "
-                    "project file; anything the slicer does not store "
-                    "as text cannot be edited here.</p>")
-    body = ("<h1>What Orca-Accessible-Wrapper cannot edit - and what to do "
-            "instead</h1>"
-            + sections
-            + '\n<p><a href="/">Back to Home</a></p>\n')
+    around each limit. Linked from Home; needs no open project."""
+    body = """
+<h1>What Orca-Accessible-Wrapper cannot edit - and what to do instead</h1>
+<p>Orca-Accessible-Wrapper works on the text inside a saved project file. A few
+things in an OrcaSlicer project are not stored as text, so no text
+tool - Orca-Accessible-Wrapper included - can edit them. This page lists them
+honestly, each with its practical workaround.</p>
+
+<h2>Painted-on supports, seams and colours</h2>
+<p>Painting tools store their strokes as per-triangle data on the
+mesh itself. There is no text to edit. Workarounds: the per-object
+settings page and the Support tab cover almost everything support
+painting is used for; the seam position setting chooses nearest,
+aligned, back or random without painting.</p>
+
+<h2>Projects saved by Bambu Studio</h2>
+<p>OrcaSlicer refuses project files saved by a newer Bambu Studio ("file
+version not supported"), and a Bambu Studio 2.8 project can carry values
+OrcaSlicer does not know. Start the job here from its model file
+instead.</p>
+
+<h2>Which plate gets sliced</h2>
+<p>A multi-plate project does not record a chosen plate in the file;
+the Slice page asks which one to slice.</p>
+
+<h2>Shapes themselves</h2>
+<p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it
+does not sculpt or repair meshes. Model fixing belongs in the design
+tool that made the model.</p>
+<p><a href="/">Back to Home</a></p>
+"""
     return page("What Orca-Accessible-Wrapper cannot edit", body)
 
 
@@ -1527,20 +1391,21 @@ def render_presets_tab(session, view, msg=None):
 
     library_note = ""
     if not view.get("process") and not fil_opts:
-        library_note = ("<p class='hint'>The slicer's preset library was "
-                        "not found next to the configured slicer program, "
+        library_note = ("<p class='hint'>OrcaSlicer's preset library was "
+                        "not found next to its program, "
                         "so only the current presets are shown. Check the "
-                        "slicer path on the Settings page.</p>")
+                        "program path on the Settings page.</p>")
 
     inner = f"""
-<p>These are the same presets your slicer offers - the system library
-plus any presets you saved yourself in the slicer. Picking one here
+<p>These are the same presets OrcaSlicer offers for this printer - its
+own library plus any presets you saved yourself in it. Picking one here
 stages the switch; save to make it real. Any individually changed
 settings of that scope are reset to the new preset's values, exactly as
 in the slicer.</p>
-<p class="hint">The lists show the presets in this project plus the ones
-you have used before. Anything else in the slicer's library is found
-with the search fields, and joins your lists once used.</p>
+<p class="hint">The filament and printer lists show the ones in this
+project plus those you have used before. Anything else in OrcaSlicer's
+library is found with the search fields, and joins your lists once
+used.</p>
 {library_note}
 <form method="post" action="/project/presets">
   <h3>Print profile</h3>
@@ -1605,7 +1470,7 @@ Switch to rectilinear pattern?</p>
   </button></p>
 </form>
 <p class="hint">This is the same question
-{esc(getattr(session, 'slicer_name', 'the slicer'))} asks in this
+OrcaSlicer asks in this
 situation. Your answer is staged like any other change - nothing is
 written until you save.</p>
 """
@@ -1639,7 +1504,7 @@ YES for {esc(v)}%, NO for {esc(v)} mm.</p>
     No - it is {esc(v)} millimetres</button></p>
 </form>
 <p class="hint">This is the same question
-{esc(getattr(session, 'slicer_name', 'the slicer'))} asks when a
+OrcaSlicer asks when a
 large plain number lands in a field that takes millimetres or a
 percentage. Your answer is staged like any other change.</p>
 """
@@ -1709,7 +1574,6 @@ def render_placement_tab(session, msg=None):
     plates = session.plates()
     multi = len(plates) > 1
     grid_ok = session.plate_grid()["reliable"]
-    plates_ok = bool(getattr(session, "supports_plates", False))
     plate_of = {oid: p["id"] for p in plates for oid in p["object_ids"]}
     origins = {p["id"]: session.plate_origin(p["id"]) for p in plates}
 
@@ -1820,7 +1684,7 @@ def render_placement_tab(session, msg=None):
         staged_new = next((c for c in session.pending
                            if c["kind"] == "replate_new"
                            and c["objectid"] == o["id"]), None)
-        if plates_ok and grid_ok and current_pid is not None:
+        if grid_ok and current_pid is not None:
             options = "".join(
                 f'<option value="{esc(p["id"])}"'
                 + (" selected" if p["id"] == current_pid
@@ -1855,7 +1719,7 @@ def render_placement_tab(session, msg=None):
             ops_html = f"""
   <div class="setting-row">
     <label for="f-copies__{esc(o['id'])}">Make copies of {esc(o['name'])} -
-    how many more (they are laid out with the rest of the plate{", spilling onto new plates when they do not fit" if plates_ok else ""}){esc(copies_note)}</label>
+    how many more (they are laid out with the rest of the plate, spilling onto new plates when they do not fit){esc(copies_note)}</label>
     <input type="text" inputmode="numeric" id="f-copies__{esc(o['id'])}"
            name="copies__{esc(o['id'])}" value="1" size="4">
     <button name="copy" value="{esc(o['id'])}">Make the copies of
@@ -1904,10 +1768,9 @@ def render_placement_tab(session, msg=None):
 </fieldset>"""
 
     def auto_buttons(pid):
-        spill = (f"""
+        spill = f"""
   <button name="arrange_spill" value="{esc(pid)}">Arrange this plate,
-  moving what does not fit onto new plates</button>""" if plates_ok
-                 else "")
+  moving what does not fit onto new plates</button>"""
         return f"""
   <button name="arrange" value="{esc(pid)}">Arrange this plate
   automatically - give every object its own spot</button>{spill}
@@ -1922,7 +1785,7 @@ def render_placement_tab(session, msg=None):
   <div class="setting-row">
     <label for="f-addmodel__{esc(pid)}">Add a model file to this plate -
     the full path of an STL, STEP, OBJ or 3MF file (it is laid out with
-    the rest of the plate{", spilling onto new plates when it does not fit" if plates_ok else ""}){note}</label>
+    the rest of the plate, spilling onto new plates when it does not fit){note}</label>
     <input type="text" id="f-addmodel__{esc(pid)}" name="addmodel__{esc(pid)}"
            value="" size="60">
     {browse_button(f"f-addmodel__{pid}", "model", "the model file")}
@@ -2340,12 +2203,6 @@ def render_layers_tab(session, check=None, openings=None, msg=None):
     description of a height the user asked about (nothing staged).
     openings: {"plate", "found"} - the heights where an opening gets
     covered, when the user asked for them (a few seconds of work)."""
-    if not getattr(session, "supports_layer_events", False):
-        inner = ("<p>Pauses and filament changes at a height are not "
-                 "available for this slicer's projects yet. They work "
-                 "for Bambu Studio, OrcaSlicer, Anycubic Slicer Next and "
-                 "Creality Print projects.</p>")
-        return _editor_page(session, "layers", inner, msg=msg)
     plates = session.plates() or [{"id": "1", "name": ""}]
     multi = len(plates) > 1
     sections = []
@@ -2682,7 +2539,7 @@ def _shown_value(v):
     return str(v)
 
 
-def render_slice(session, slicer_name, blocked_by_pending, msg=None,
+def render_slice(session, blocked_by_pending, msg=None,
                  warnings=None):
     """Screen 5 - slice (or refuse politely with unsaved changes).
 
@@ -2691,8 +2548,7 @@ def render_slice(session, slicer_name, blocked_by_pending, msg=None,
 
     warnings: the pre-flight list (preflight.warnings), spoken ABOVE
     the Slice now button so a doomed job is heard about before the
-    engine spends minutes on it. None means the backend has no
-    pre-flight checks; an empty list says so in words - silence would
+    engine spends minutes on it. None means they were not run; an empty list says so in words - silence would
     leave a screen-reader user wondering whether the check ran.
     """
     if blocked_by_pending:
@@ -2733,7 +2589,7 @@ file.</p>
 {_preflight_html(warnings)}
 {_empty_plates_html(session, "/project/slice")}
 <h2>Slice this project</h2>
-<p>Orca-Accessible-Wrapper runs {esc(slicer_name)}'s slicing engine invisibly and
+<p>Orca-Accessible-Wrapper runs OrcaSlicer's slicing engine invisibly and
 reads the result back to you in words: print time, filament use,
 warnings - plus the G-code file to print.</p>
 <form method="post" action="/project/slice">
@@ -2815,7 +2671,7 @@ by itself and opens the project when it is built.</p>
     return page("Building the project", body, msg=msg)
 
 
-def render_slice_report(session, job, slicer_name, msg=None, plates=()):
+def render_slice_report(session, job, msg=None, plates=()):
     """The slice report - the headline feature no other slicer has.
 
     Success: print time, filament use and cost, per-feature breakdown,
@@ -2906,9 +2762,9 @@ page</a>.</p>
             or "nothing"
         features = "".join(
             f"<li>{esc(fname)}: "
-            f"{engine_driver.friendly_duration(secs)}</li>"
+            f"{orca_engine.friendly_duration(secs)}</li>"
             for fname, secs in plate["features"])
-        # Some engines (Creality) report no per-feature breakdown -
+        # Without a per-feature breakdown in the file
         # then the section is honestly absent, never an empty list.
         if not features and len(r["plates"]) == 1:
             continue
@@ -2916,7 +2772,7 @@ page</a>.</p>
                    if len(r["plates"]) > 1
                    else "<h2>Where the time goes</h2>")
         intro = (f"<p>Print time "
-                 f"{engine_driver.friendly_duration(plate['time_s'])}, "
+                 f"{orca_engine.friendly_duration(plate['time_s'])}, "
                  f"printing: {objects}.</p>"
                  if len(r["plates"]) > 1 else "")
         features_html = (f'\n<ul class="summary">{features}</ul>'
@@ -2942,11 +2798,11 @@ their software use this kind of file.</p>""")
     body = f"""
 <h1>Sliced and ready to print</h1>
 <p>{esc(session.path.name)} sliced without errors, in
-{engine_driver.friendly_duration(job.elapsed())}.</p>
+{orca_engine.friendly_duration(job.elapsed())}.</p>
 {warnings_html}
 <ul class="summary">
   <li>Estimated print time:
-      {engine_driver.friendly_duration(r['total_time_s'])}</li>
+      {orca_engine.friendly_duration(r['total_time_s'])}</li>
   <li>Filament used: {r['total_grams']:.1f} g in total</li>
   {''.join(fil_lines)}
   {cost_note}
@@ -2960,7 +2816,7 @@ print layer by layer, in words and as a picture</a></p>
 <p>The sliced file is also on the computer running
 Orca-Accessible-Wrapper, at: <strong>{out_path}</strong></p>
 <p class="hint">Each slice gets its own folder under the project's
-sliced folder; the newest {engine_driver.KEEP_RUNS} are kept.</p>
+sliced folder; the newest {orca_engine.KEEP_RUNS} are kept.</p>
 {back}"""
     return page("Sliced and ready to print", body, msg=msg,
                 project=session.path.name)
@@ -2969,7 +2825,7 @@ sliced folder; the newest {engine_driver.KEEP_RUNS} are kept.</p>
 def _minutes_words(minutes):
     if minutes is None:
         return ""
-    return engine_driver.friendly_duration(minutes * 60)
+    return orca_engine.friendly_duration(minutes * 60)
 
 
 def layer_sentence(facts, number):

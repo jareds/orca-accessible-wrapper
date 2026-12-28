@@ -11,11 +11,11 @@ ordinary pages instead of a touchscreen.
 It is free and open source. It is a fork of
 [AccessSlice](https://github.com/Accessible3D-Edis/AccessSlice) by Edis
 Adilovic, changed since December 2026 and developed separately. It is
-being reduced to one job: making G-code with OrcaSlicer. **Sending
-prints and controlling printers have been removed**: the slice report has
-a link that downloads the G-code, and taking it to the printer is up to
-you. Parts of this page still describe the old sending and the other
-slicers; they will be rewritten.
+reduced to one job: making G-code with OrcaSlicer, for any printer
+OrcaSlicer supports. **Sending prints, controlling printers and the other
+slicers have been removed**: the slice report has a link that downloads
+the G-code, and taking it to the printer is up to you. Most of this page
+still describes AccessSlice as it was; it will be rewritten.
 
 ## Contents
 
@@ -114,7 +114,6 @@ printer").
   projects can still be edited and sliced if your slicer is one of
   the five above.
 
-The details and sources are in `docs/printer-compatibility.md`.
 
 ## What you need
 
@@ -454,27 +453,18 @@ itself. Code signing is one configuration file away; see
   - `server.py` - the local web server and routing.
   - `servermode.py` - running as a server without a window.
   - `webui.py` - every screen as accessible server-rendered HTML.
-  - `wizard.py` - the setup wizard's printers and steps.
-  - `backends/` - one module per slicer (Bambu Studio, Creality
-    Print, OrcaSlicer, Anycubic Slicer Next, PrusaSlicer) behind one
-    interface.
   - `slicer_project.py` - the open project, staged changes, safe
     saving.
   - `settings_catalog.py` - plain-language knowledge about settings.
-  - `profiles.py`, `prusa_profiles.py`, `creality_profiles.py` - the
-    slicers' own preset libraries.
-  - `engine_driver.py`, `build_job.py`, `newjob.py`,
-    `prusa_newjob.py` - slicing and building new projects with the
-    slicers' engines.
-  - `creality_lan.py`, `prusalink.py` - the direct sends, status and
-    file calls for Creality's LAN protocol and PrusaLink.
-  - `printer_control.py`, `motion_guard.py` - driving the printer, and
-    the safety checks in front of every move.
-  - `toolpath.py`, `bgcode.py`, `preview.py` - the layer-by-layer
-    preview.
+  - `orca_program.py` - where OrcaSlicer is, and which versions are
+    verified.
+  - `orca_presets.py`, `orca_opc.py` - its library of printers, print
+    profiles and filaments.
+  - `orca_engine.py`, `build_job.py`, `newjob.py` - slicing and building
+    new projects with its engine.
+  - `toolpath.py`, `preview.py` - the layer-by-layer preview.
   - `viewport.py` - the 3D view of the plate.
-  - `config_store.py` - the saved configuration in AppData (printer
-    passwords DPAPI-protected).
+  - `config_store.py` - the saved configuration.
   - `step_mesh.py` - STEP models meshed before the slicer's engine
     builds the project.
   - `diagnostics.py` - the activity log behind the Diagnostics page.
@@ -486,8 +476,6 @@ itself. Code signing is one configuration file away; see
 - `packaging/` - the PyInstaller spec, the Inno Setup script, the
   build script and the icon.
 - `tools/` - the 3MF text-editing tool.
-- `docs/printer-compatibility.md` - which printers can be reached, and
-  why.
 
 ### Contributing
 

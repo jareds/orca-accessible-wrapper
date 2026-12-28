@@ -82,10 +82,3 @@ bundles, unchanged, beside Orca-Accessible-Wrapper's own code:
 
 Each package's own licence text is in its distribution; the versions
 used are recorded in `docs/log.md` (2026-09-07).
-
-## Formats read, not code used
-
-The binary G-code decoder (`app/bgcode.py`) is Orca-Accessible-Wrapper's own
-implementation of the libbgcode file format (Prusa Research; the
-format's heatshrink and MeatPack layers). No libbgcode, heatshrink or
-MeatPack code is included.

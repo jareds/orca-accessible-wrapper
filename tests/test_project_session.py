@@ -575,7 +575,7 @@ class WriteFailureTests(SessionCase):
             engine.save_entries = real_save
         message = str(ctx.exception)
         self.assertIn("could not be written", message)
-        self.assertIn("Bambu Studio", message)
+        self.assertIn("OrcaSlicer", message)
         self.assertEqual(self.project.read_bytes(), before,
                          "the project must be restored byte-identical")
 

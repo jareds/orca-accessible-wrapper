@@ -285,12 +285,6 @@ class SessionTests(Case):
                 z.read(layer_events.ENTRY).decode("utf-8"))
         self.assertEqual(list(plates), ["1"])
 
-    def test_prusa_sessions_do_not_offer_it(self):
-        import prusa_project
-        self.assertFalse(prusa_project.PrusaProjectSession
-                         .supports_layer_events)
-
-
 class TabTests(Case):
 
     def test_the_tab_lists_events_and_the_form(self):

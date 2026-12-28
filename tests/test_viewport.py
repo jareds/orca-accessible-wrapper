@@ -29,12 +29,8 @@ import config_store
 import server
 import viewport
 import webui
-from prusa_project import PrusaProjectSession
 from support import ProjectSession
 
-COREONE = (support.REPO_ROOT / "testdata"
-           / "blind-benchy-core-one-built-by-accessslice-from-"
-             "prusaslicer-presets.3mf")
 # The large real specimens are not in the repository; a developer who
 # has them points ORCA_WRAPPER_SPECIMENS at their folder.
 JACK_DIR = (Path(os.environ.get("ORCA_WRAPPER_SPECIMENS", "")
@@ -198,31 +194,6 @@ class TwoPlateSceneTests(unittest.TestCase):
         self.assertEqual(s["shown_plate"], "1")
 
 
-class PrusaSceneTests(unittest.TestCase):
-    """The second project format draws the same way."""
-
-    def setUp(self):
-        self.sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
-        self.project = self.sandbox / "benchy-core-one.3mf"
-        shutil.copy2(COREONE, self.project)
-        self.session = PrusaProjectSession(self.project)
-
-    def test_scene_and_mesh_from_a_prusaslicer_project(self):
-        s = viewport.scene(self.session)
-        self.assertEqual(len(s["objects"]), 1)
-        o = s["objects"][0]
-        self.assertTrue(o["has_mesh"])
-        self.assertIsNotNone(s["plate_size"])
-        self.assertFalse(o["off_plate"])
-        self.assertAlmostEqual(o["bbox"][2], 0.0, places=2)
-        blob = viewport.mesh_bytes(self.session, o["id"])
-        vc, tc = struct.unpack("<II", blob[4:12])
-        self.assertGreater(tc, 1000)
-        self.assertEqual(viewport.plate_choices(self.session), [])
-        self.assertIn("plate 1", viewport.describe(s))
-
-
 class PlacementPageTests(unittest.TestCase):
     """The rendered Placement tab: the view is there, hidden from
     screen readers, and every operation stays a real control."""
@@ -303,7 +274,7 @@ class HttpTests(unittest.TestCase):
         fake_exe = support.make_fake_orca(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
-        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         H.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(H.sandbox / "AppData")

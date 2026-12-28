@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 import noconsole
-from engine_driver import friendly_duration
+from orca_engine import friendly_duration
 from errors import ProjectError
 
 _current = threading.local()

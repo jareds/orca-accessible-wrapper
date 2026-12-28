@@ -73,9 +73,9 @@ def request(method, url, form=None):
 
 
 def configured(**extra):
-    config = {"slicer": "orca", "slicer_exe": str(F.fake_exe),
+    config = {"slicer_exe": str(F.fake_exe),
               "projects_dir": str(F.projects_dir),
-              "known_printers": ["Bambu Lab H2C 0.4 nozzle"]}
+              "printers": ["Bambu Lab H2C 0.4 nozzle"]}
     config.update(extra)
     config_store.save(config)
     return config
@@ -108,9 +108,16 @@ class TestTourOverHttp(unittest.TestCase):
     def test_first_setup_leads_into_the_tour_and_only_once(self):
         config_store.save({})
         status, headers, _b = request("POST", "/setup", {
-            "slicer": "orca", "slicer_exe": str(F.fake_exe),
+            "slicer_exe": str(F.fake_exe),
             "projects_dir": str(F.projects_dir)})
         self.assertEqual(status, 303)
+        # No printer chosen yet: that comes first.
+        self.assertTrue(headers["Location"].startswith("/printers"))
+        config_store.add_names(config_store.load(), "printers",
+                               ["Bambu Lab H2C 0.4 nozzle"])
+        status, headers, _b = request("POST", "/setup", {
+            "slicer_exe": str(F.fake_exe),
+            "projects_dir": str(F.projects_dir)})
         self.assertTrue(headers["Location"].startswith("/tour?first=1"))
         _s, _h, body = request("GET", "/tour?first=1")
         self.assertIn("Skip the tour", body)
@@ -122,7 +129,7 @@ class TestTourOverHttp(unittest.TestCase):
         self.assertTrue(config_store.load().get("tour_seen"))
 
         status, headers, _b = request("POST", "/setup", {
-            "slicer": "orca", "slicer_exe": str(F.fake_exe),
+            "slicer_exe": str(F.fake_exe),
             "projects_dir": str(F.projects_dir)})
         self.assertTrue(headers["Location"].startswith("/?msg="))
 

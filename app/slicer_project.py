@@ -28,13 +28,13 @@ _TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 
-import compat  # noqa: E402
 import settings_catalog  # noqa: E402
 import edit_bambu_3mf as engine  # noqa: E402  (path set up just above)
 import geometry  # noqa: E402
 import layer_events  # noqa: E402
 import object_ops  # noqa: E402
-import profiles  # noqa: E402
+import orca_presets  # noqa: E402
+import orca_program  # noqa: E402
 
 # The friendly-error class lives in the slicer-neutral errors module;
 # re-exported here because this is where everyone historically got it.
@@ -51,9 +51,6 @@ PLATE_GAP_FACTORS = (PLATE_GAP_STUDIO, PLATE_GAP_ORCA)
 
 
 class ProjectSession:
-    # The Bambu family has numbered plates that can be added to;
-    # PrusaSlicer has one bed (its session says False).
-    supports_plates = True
     MAX_COPIES = 20
     """One open project 3MF plus its staged-but-unsaved changes.
 
@@ -73,23 +70,16 @@ class ProjectSession:
     DENSITY_KEY = "sparse_infill_density"
     SOLID_PATTERN = "zig-zag"
 
-    def __init__(self, path, slicer_exe=None, profiles_mod=None,
-                 compat_mod=None, catalog_mod=None):
+    def __init__(self, path, slicer_exe=None):
         self.path = Path(path)
         if not self.path.is_file():
             raise ProjectError(f"File not found: {self.path}")
         # Needed to classify setting keys by scope (process / filament /
-        # machine) and to read the slicer's preset library.
+        # machine) and to read OrcaSlicer's preset library.
         self.slicer_exe = slicer_exe
-        # Which slicer's profile library and version knowledge apply.
-        # Defaults are Bambu's; an Orca-family backend passes its own
-        # modules with the same surfaces (backends reuse this session).
-        self._profiles = profiles_mod or profiles
-        self._compat = compat_mod or compat
-        # The settings catalog (labels, tabs, control types) the
-        # pages render this project with - Bambu's unless a backend
-        # with its own key names (PrusaSlicer) passes another.
-        self.catalog = catalog_mod or settings_catalog
+        # The settings catalog (labels, tabs, control types) the pages
+        # render this project with.
+        self.catalog = settings_catalog
         self.pending = []
         # The editor page whose form staged the current request's
         # changes ("/project/filaments", ...). The server sets it per
@@ -100,8 +90,8 @@ class ProjectSession:
 
     def scope_of(self, key):
         """'process' | 'filament' | 'machine' for a settings key,
-        answered by this session's own slicer's profile library."""
-        return self._profiles.scope_of(self.slicer_exe, key)
+        answered by OrcaSlicer's preset library."""
+        return orca_presets.scope_of(self.slicer_exe, key)
 
     def _load(self):
         """Read the archive and parse the three text entries we edit."""
@@ -121,8 +111,8 @@ class ProjectSession:
             if entry not in self.entries:
                 raise ProjectError(
                     "This file is missing "
-                    f"{entry}, so it is not a saved Bambu Studio project. "
-                    "Open the model in Bambu Studio, save the project once "
+                    f"{entry}, so it is not a saved OrcaSlicer project. "
+                    "Open the model in OrcaSlicer, save the project once "
                     "(Ctrl+Shift+S), and try again."
                 )
 
@@ -133,7 +123,7 @@ class ProjectSession:
         except UnicodeDecodeError as e:
             raise ProjectError(
                 "A text entry inside this project is damaged (not valid "
-                f"UTF-8: {e}). Open the model in Bambu Studio and save "
+                f"UTF-8: {e}). Open the model in OrcaSlicer and save "
                 "the project again to get a clean file."
             )
         try:
@@ -145,8 +135,8 @@ class ProjectSession:
         if not isinstance(self.settings, dict):
             raise ProjectError(
                 "project_settings.config does not hold a settings object, "
-                "so this is not a normal Bambu Studio project. Save the "
-                "project from Bambu Studio once and try again."
+                "so this is not a normal OrcaSlicer project. Save the "
+                "project from OrcaSlicer once and try again."
             )
         # Remember what was read, so is_stale() can tell when something
         # else (usually Bambu Studio) rewrites the file behind our back.
@@ -160,8 +150,8 @@ class ProjectSession:
     def _structure_check(self):
         """Sanity-check the file's shape ONCE at load time.
 
-        Orca-Accessible-Wrapper was built against projects saved by Bambu Studio 2.8
-        for the H2C and X1C. A project outside those assumptions must
+        The editor was built against real saved projects (Bambu Lab's
+        H2C and X1C first). A project outside those assumptions must
         say so in plain words up front - never crash on some tab later,
         and never be misread silently. The findings land in
         self.structure_notes (shown on every editor page and spoken
@@ -180,10 +170,10 @@ class ProjectSession:
         if orca and orca.group(1).strip():
             self.application = f"OrcaSlicer-{orca.group(1).strip()}"
 
-        # An unverified (usually: freshly updated) Studio version is a
+        # An unverified (usually: freshly updated) OrcaSlicer version is a
         # caution, never a refusal - actual breakage fails loudly via
         # the structural checks regardless of what the version claims.
-        caution = self._compat.unverified_note(self.application,
+        caution = orca_program.unverified_note(self.application,
                                                "This project")
         if caution:
             notes.append("Project note: " + caution)
@@ -191,12 +181,10 @@ class ProjectSession:
         # The preset library moving or vanishing is how a slicer update
         # (or a wrong slicer path) most often shows itself.
         if (self.slicer_exe
-                and self._profiles.library_root(self.slicer_exe) is None):
+                and orca_presets.library_problem(self.slicer_exe)):
             notes.append(
-                "Project note: the slicer's preset library was not found "
-                "next to the slicer program, so preset switching is "
-                "unavailable. Check the slicer path in Settings - a "
-                "slicer update may have moved things.")
+                "Project note: preset switching is unavailable. "
+                + orca_presets.library_problem(self.slicer_exe))
 
         nplates = len(self.plates())
         if nplates > 1 and not self.plate_grid()["reliable"]:
@@ -216,7 +204,7 @@ class ProjectSession:
             notes.append(
                 "Project note: no printable objects were found in this "
                 "project - the Placement and per-object filament "
-                "controls will be empty. Import a model in Bambu Studio "
+                "controls will be empty. Import a model in OrcaSlicer "
                 "and save again if that is unexpected.")
 
         printer = self.settings.get("printer_settings_id")
@@ -716,7 +704,7 @@ class ProjectSession:
     # The build plate type is one project value; the bed temperature it
     # leads to comes from each filament's own key for that plate type.
     BED_TYPE_KEY = "curr_bed_type"
-    bed_types = ()      # set by the server from the slicer's texts
+    bed_types = settings_catalog.BED_TYPES
 
     def bed_type_choices(self):
         """[(value, words, temperatures)] of the build plate types
@@ -795,7 +783,6 @@ class ProjectSession:
     # the file format and what slicing proved). Asked for by a blind
     # user, 2026-12-07: Bambu Studio offers these only in the Preview's
     # visual layer slider.
-    supports_layer_events = True
     PAUSE_GCODE_KEY = "machine_pause_gcode"
 
     def saved_layer_events(self):
@@ -1766,10 +1753,8 @@ class ProjectSession:
                 f"The {len(group)} objects do not all fit on one plate "
                 f"with {geometry.ARRANGE_GAP_MM:g} mm of air between "
                 "them. " + self._size_sentence(named, size)
-                + (" Use the button that spills onto new plates, move "
-                   "some to another plate, or scale something down."
-                   if self.supports_plates else
-                   " Remove some, or scale something down."))
+                + " Use the button that spills onto new plates, move "
+                "some to another plate, or scale something down.")
         notes.extend(self.edge_notes(
             [(o["name"], s, spot) for o, s, spot in zip(group, sizes, spots)],
             size))
@@ -1850,10 +1835,6 @@ class ProjectSession:
         """Stage moving an object onto a plate that does not exist yet
         (created at save time, after the last plate). local: plate-
         local centre; None centres it. Returns the slot used."""
-        if not self.supports_plates:
-            raise ProjectError(
-                "This slicer has a single bed, so there is no other "
-                "plate to move to.")
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
             raise ProjectError(f"No object with id {objectid}.")
@@ -1986,7 +1967,7 @@ class ProjectSession:
             sizes.append((w, d))
             named.append((name, (w, d)))
         keepout = self._front_left_keepout()
-        if spill and self.supports_plates:
+        if spill:
             try:
                 laid = object_ops.spill_arrange(
                     sizes, size[0], size[1], keepout, geometry.arrange_rects)
@@ -2010,10 +1991,9 @@ class ProjectSession:
                     f"The {len(sizes)} objects do not all fit on one "
                     f"plate with {geometry.ARRANGE_GAP_MM:g} mm of air "
                     "between them. " + self._size_sentence(named, size)
-                    + (" Use the button that spills onto new plates, "
-                       "move some to another plate, or scale something "
-                       "down." if self.supports_plates else
-                       " Remove some, or scale something down."))
+                    + " Use the button that spills onto new plates, "
+                    "move some to another plate, or scale something "
+                    "down.")
             placements = [(plate_id, cx, cy) for cx, cy in spots]
         notes.extend(self.edge_notes(
             [(n, s, (cx, cy)) for (n, s), (_k, cx, cy)
@@ -2364,24 +2344,16 @@ class ProjectSession:
 
         scope: "process" (print profile), "machine" (printer), or
         "filament" with filament_index (0-based slot).
-        The preset is resolved from Bambu Studio's own profile files at
-        staging time, so a bad name fails here with a clear message, not
+        The preset is resolved from OrcaSlicer's own library at staging time, so a bad name fails here with a clear message, not
         at save time.
         """
         try:
-            values = self._profiles.resolve_preset(self.slicer_exe,
+            values = orca_presets.resolve_preset(self.slicer_exe,
                                                    scope, name)
-        except self._profiles.ProfileError as e:
+        except orca_presets.ProfileError as e:
             raise ProjectError(str(e))
-        # The bookkeeping the project must follow (see _write_preset_meta);
-        # only profile modules that know it offer preset_meta.
-        meta = {}
-        preset_meta = getattr(self._profiles, "preset_meta", None)
-        if preset_meta is not None:
-            try:
-                meta = preset_meta(self.slicer_exe, scope, name)
-            except self._profiles.ProfileError:
-                meta = {}
+        # The bookkeeping the project must follow (see _write_preset_meta).
+        meta = orca_presets.preset_meta(self.slicer_exe, scope, name)
         if scope == "filament":
             ids = self.settings.get("filament_settings_id") or []
             i = filament_index
@@ -2502,12 +2474,13 @@ class ProjectSession:
 
     # Sparse infill patterns that print correctly at 100% density.
     # Bambu Studio's dialog fires for the others; "zig-zag" is what its
-    # GUI calls Rectilinear (verified in a real project, 2026-08-26).
-    SOLID_OK_PATTERNS = {"zig-zag", "alignedrectilinear", "concentric",
-                         "line"}
+    # GUI calls Rectilinear, and OrcaSlicer's engine reads it as its own
+    # "rectilinear" (checked in 2.5.4's G-code, 2026-12-28).
+    SOLID_OK_PATTERNS = {"rectilinear", "zig-zag", "alignedrectilinear",
+                         "concentric", "line"}
 
     def infill_conflict(self):
-        """Bambu Studio's 100%-infill conflict, or None.
+        """OrcaSlicer's 100%-infill conflict, or None.
 
         Studio pops a dialog the moment sparse infill density is set to
         100% with a pattern that cannot print solid: "<Pattern> infill
@@ -2530,7 +2503,7 @@ class ProjectSession:
         return None
 
     def unit_conflict(self):
-        """A staged mm-or-% value needing Studio's unit question, or None.
+        """A staged mm-or-% value needing OrcaSlicer's unit question, or None.
 
         Bambu Studio pops "Parameter validation: <key> - Is it N% or
         N mm? YES for N%, NO for N mm." when a large bare number is
@@ -2567,24 +2540,24 @@ class ProjectSession:
         return None
 
     def default_infill_density(self):
-        """The current print profile's own density - what Studio's "No -
+        """The current print profile's own density - what OrcaSlicer's "No -
         reset density to default non 100% value" resets to."""
         name = (self.staged_preset("process")
                 or self.settings.get("print_settings_id"))
         if name and self.slicer_exe:
             try:
-                resolved = self._profiles.resolve_preset(
+                resolved = orca_presets.resolve_preset(
                     self.slicer_exe, "process", name)
                 value = resolved.get("sparse_infill_density")
                 if value:
                     return str(value[0] if isinstance(value, list)
                                else value)
-            except self._profiles.ProfileError:
+            except orca_presets.ProfileError:
                 pass
         return "15%"
 
     def advice(self):
-        """Warnings Bambu Studio's GUI would pop for the current values.
+        """Warnings OrcaSlicer's GUI would pop for the current values.
 
         Studio shows these as dialogs while editing; Orca-Accessible-Wrapper states
         them in result messages and on the editor pages instead. Only
@@ -2622,7 +2595,7 @@ class ProjectSession:
         if self.is_stale():
             raise ProjectError(
                 f"The project file changed on disk after Orca-Accessible-Wrapper "
-                f"read it - probably saved from Bambu Studio. To avoid "
+                f"read it - probably saved from OrcaSlicer. To avoid "
                 f"destroying that newer version, {doing_what} was NOT "
                 "done. Press 'Reload the file from disk' on any editor "
                 "tab to pick up the newer version first."
@@ -2835,8 +2808,7 @@ class ProjectSession:
             ";".join(sorted(slot)) for slot in diff
         ]
 
-        if self.supports_layer_events:
-            entries_work = self._apply_layer_events(entries_work)
+        entries_work = self._apply_layer_events(entries_work)
         entries = entries_work
         entries[engine.MODEL_ENTRY] = model_xml.encode("utf-8")
         entries[engine.MODEL_SETTINGS_ENTRY] = ms_xml.encode("utf-8")
@@ -2861,7 +2833,7 @@ class ProjectSession:
                             f"backups folder as {backup.name}.")
             raise ProjectError(
                 f"The project file could not be written ({e}). If it is "
-                f"open in Bambu Studio, close it there and save again. "
+                f"open in OrcaSlicer, close it there and save again. "
                 + restored
             )
         problems = engine.verify(self.path, list(entries.keys()))
@@ -2899,8 +2871,6 @@ class ProjectSession:
         A plate without objects gives the slicer nothing to slice
         (reported by a user, 2026-11: an image's watermark had landed
         on a plate of its own and was then removed)."""
-        if not self.supports_plates:
-            return []
         plates = self.plates()
         if len(plates) <= 1:
             return []
@@ -2928,8 +2898,6 @@ class ProjectSession:
         the file has it on no plate: plate 1 reads as empty, the
         engine finds nothing to slice there, and moving or copying the
         object is refused."""
-        if not self.supports_plates:
-            return []
         plates = self.plates()
         if not plates:
             return []
@@ -3351,7 +3319,7 @@ class ProjectSession:
             if not plate:
                 raise ProjectError(
                     "No plate structure found - save the project from "
-                    "Bambu Studio once and try again.")
+                    "OrcaSlicer once and try again.")
             block = (f'  <object id="{objectid}">\n'
                      f'    <metadata key="{key}" '
                      f'value="{self._xml_attr(change["new"])}"/>\n'
@@ -3402,7 +3370,7 @@ class ProjectSession:
         if m is None:
             raise ProjectError(
                 "No plate metadata found - save the project from "
-                "Bambu Studio once so the plate structure exists."
+                "OrcaSlicer once so the plate structure exists."
             )
         block = m.group(1)
 
@@ -3415,7 +3383,7 @@ class ProjectSession:
             if not anchor:
                 raise ProjectError(
                     "No plate metadata found - save the project from "
-                    "Bambu Studio once so the plate structure exists."
+                    "OrcaSlicer once so the plate structure exists."
                 )
             return text.replace(
                 anchor.group(1),
@@ -3446,7 +3414,7 @@ class ProjectSession:
         if inst is None:
             raise ProjectError(
                 f"Object {objectid} has no plate membership entry - "
-                "save the project from Bambu Studio once and try again.")
+                "save the project from OrcaSlicer once and try again.")
         block_text = inst.group(0).strip()
         ms_xml = ms_xml[:inst.start()] + ms_xml[inst.end():]
         tm = self._plate_block_match(ms_xml, target)

@@ -1,8 +1,8 @@
 """Helper programs run without a terminal window of their own.
 
 Orca-Accessible-Wrapper is built without a console, so on Windows every
-console-subsystem helper it starts (prusa-slicer-console.exe,
-tasklist, powershell) would otherwise open a black window in front
+console-subsystem helper it starts (such as
+powershell) would otherwise open a black window in front
 of the program with its output scrolling in it - seen by Edis on
 2026-09-24. These tests pin the flag and, by reading the source,
 that every launch site passes it - so a new subprocess call cannot
@@ -91,12 +91,12 @@ class EveryLaunchSiteTests(unittest.TestCase):
                          "helper launches without noconsole.hidden()")
 
     def test_the_sites_that_matter_are_covered(self):
-        """The launches that showed the window: the PrusaSlicer engine
-        (engine_driver, and build_job for every new-job build) and the
+        """The launches that showed the window: the engine
+        (orca_engine, and build_job for every new-job build) and the
         shortcut resolver
         (powershell)."""
         expected = {
-            ("engine_driver.py", "_run"),
+            ("orca_engine.py", "_run"),
             ("build_job.py", "run"),
             ("config_store.py", "resolve_shortcut"),
         }

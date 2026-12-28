@@ -3,10 +3,10 @@ started headless (--serve) and driven over HTTP like a browser.
 
 The rest of the suite imports the app from app\\ under the developer's
 Python. This module proves the bundle that ships is complete: the exe
-starts without a console, every static file and the Prusa defaults
-travelled with it, the 3MF engine from tools\\ is importable inside
-the bundle (opening a project uses it), the backends registry is
-whole (the setup page offers every slicer), and the version resource
+starts without a console, every static file travelled
+with it, the 3MF engine from tools\\ is importable inside
+the bundle (opening a project uses it), the setup page
+asks for OrcaSlicer, and the version resource
 matches app\\version.py.
 
 Skipped when no bundle exists (packaging\\dist\\Orca-Accessible-Wrapper\\
@@ -56,10 +56,9 @@ class TestPackagedProgram(unittest.TestCase):
         fake_exe = support.make_fake_orca(cls.sandbox)
         (appdata / "Orca-Accessible-Wrapper").mkdir(parents=True)
         (appdata / "Orca-Accessible-Wrapper" / "config.json").write_text(json.dumps({
-            "slicer": "orca",
             "slicer_exe": str(fake_exe),
             "projects_dir": str(projects),
-            "known_printers": ["Bambu Lab H2C 0.4 nozzle"],
+            "printers": ["Bambu Lab H2C 0.4 nozzle"],
         }), encoding="utf-8")
         env = dict(os.environ, APPDATA=str(appdata))
         cls.port = _free_port()
@@ -103,7 +102,6 @@ class TestPackagedProgram(unittest.TestCase):
         source = sorted(p.name for p in
                         (support.APP_DIR / "static").iterdir() if p.is_file())
         self.assertEqual(shipped, source)
-        self.assertTrue((INTERNAL / "prusa_defaults.ini").is_file())
         self.assertTrue((INTERNAL / "webview" / "lib"
                          / "Microsoft.Web.WebView2.Core.dll").is_file())
 
@@ -111,7 +109,7 @@ class TestPackagedProgram(unittest.TestCase):
         status, _h, body = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn("Orca-Accessible-Wrapper", body)
-        self.assertIn("Bambu Studio", body)
+        self.assertIn("Bambu Lab H2C 0.4 nozzle", body)
 
     def test_03_every_static_file_is_served(self):
         for name in sorted(p.name for p in (INTERNAL / "static").iterdir()):
@@ -119,12 +117,10 @@ class TestPackagedProgram(unittest.TestCase):
             self.assertEqual(status, 200, name)
             self.assertTrue(body, name)
 
-    def test_04_setup_offers_every_backend(self):
+    def test_04_setup_asks_for_orcaslicer(self):
         status, _h, body = self.request("GET", "/setup")
         self.assertEqual(status, 200)
-        for slicer in ("Bambu Studio", "Creality Print", "OrcaSlicer",
-                       "PrusaSlicer", "Anycubic Slicer Next"):
-            self.assertIn(slicer, body)
+        self.assertIn("OrcaSlicer program path", body)
 
     def test_05_open_project_uses_the_bundled_engine(self):
         status, headers, _b = self.request("POST", "/open",

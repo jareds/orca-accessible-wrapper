@@ -9,8 +9,8 @@ Build machine only; users need none of it.
     python packaging\build.py --unsigned ignore signing.json this time
 
 - `Orca-Accessible-Wrapper.spec` - the PyInstaller recipe (one-folder, no console,
-  the static folder and the Prusa defaults as data, the 3MF engine and
-  every backend as bundled modules, the version resource).
+  the static folder as data, the 3MF engine as
+  a bundled module, the version resource).
 - `Orca-Accessible-Wrapper.iss` - the Inno Setup script (per-user install, WebView2
   check, shortcuts, uninstaller, optional signing).
 - `build.py` - runs both, in order, and signs when configured.

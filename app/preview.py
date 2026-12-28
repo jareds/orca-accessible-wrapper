@@ -1,9 +1,8 @@
 """preview.py - the sliced preview's parse, once per sliced file.
 
 Reading a full plate's G-code takes a few seconds (a Benchy: 930,000
-lines, about 3 s; PrusaSlicer's binary format adds its decoding), so
-the parse runs once in a background thread and both the page and the
-drawing script read the finished result. The page refreshes itself
+lines, about 3 s), so the parse runs once in a background thread and both
+the page and the drawing script read the finished result. The page refreshes itself
 while the work runs - no JavaScript needed for that - and says what
 went wrong if the file could not be read.
 

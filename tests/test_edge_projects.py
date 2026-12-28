@@ -42,8 +42,7 @@ def render_everything(session):
     pages["all-search"] = webui.render_all_tab(session, "wall")
     pages["review"] = webui.render_review(session)
     pages["backups"] = webui.render_backups_tab(session)
-    pages["slice"] = webui.render_slice(session, "Bambu Studio",
-                                      bool(session.pending))
+    pages["slice"] = webui.render_slice(session, bool(session.pending))
     for o in session.objects():
         pages[f"object-{o['id']}"] = webui.render_object_page(
             session, o["id"])
@@ -235,7 +234,7 @@ class BrokenArchiveTests(EdgeCase):
         engine.save_entries(self.project, entries)
         with self.assertRaises(ProjectError) as ctx:
             self.session()
-        self.assertIn("Bambu Studio", str(ctx.exception),
+        self.assertIn("OrcaSlicer", str(ctx.exception),
                       "the error must say the way out")
 
 

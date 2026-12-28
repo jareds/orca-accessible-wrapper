@@ -10,6 +10,8 @@ announce - is what keeps the whole app sturdy for screen readers.
 Routes:
   GET  /                    home (or setup on first run)
   GET/POST /setup           first-run setup / settings
+  GET/POST /printers        your printers, and every printer OrcaSlicer
+                            supports to choose from
   GET  /start               the new-job page: printer and model file
   POST /new-job             start building a project from a model file
                             (no GUI) in the background
@@ -47,15 +49,18 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import backends
 import build_job
 import config_store
-import step_mesh
-import wizard
 import diagnostics
 import filedialog
 import geometry
+import newjob
+import orca_engine
+import orca_presets
+import orca_program
+import preflight
 import preview
+import settings_catalog
 import slicer_project
 import toolpath
 import viewport
@@ -82,79 +87,6 @@ def match_names(names, query):
     """Case-insensitive multi-word search: every word must appear."""
     terms = query.lower().split()
     return [n for n in names if all(t in n.lower() for t in terms)]
-
-
-def known(config, key):
-    """The user's learned short list for the ACTIVE slicer.
-
-    Since 2026-09-01 these lists are stored per slicer id
-    ({"bambu": [...], "creality": [...]}) - a K2 Plus must never be
-    offered for a Bambu job nor a Bambu printer for a Creality one
-    (found by Edis on the first Creality start page). A plain list,
-    the pre-multi-slicer format, is read as the Bambu list.
-    """
-    slicer = config.get("slicer") or "bambu"
-    value = config.get(key)
-    if isinstance(value, list):
-        return list(value) if slicer == "bambu" else []
-    if isinstance(value, dict):
-        return list(value.get(slicer, []))
-    return []
-
-
-def learn(config, key, names):
-    """Remember names in the ACTIVE slicer's short list.
-
-    The preset and printer pickers show these instead of the slicer's
-    full library lists, which were overwhelming; anything ever used or
-    seen in a project joins the list. An old plain-list value is
-    migrated to the per-slicer form as the Bambu list.
-    """
-    slicer = config.get("slicer") or "bambu"
-    value = config.get(key)
-    if isinstance(value, list):
-        value = {"bambu": value}
-    elif not isinstance(value, dict):
-        value = {}
-    target = list(value.get(slicer, []))
-    added = False
-    for name in names:
-        if name and name not in target:
-            target.append(name)
-            added = True
-    if added:
-        value[slicer] = target
-        config[key] = value
-        config_store.save(config)
-
-
-def slicer_display_name(config):
-    for value, name, _supported in config_store.SLICERS:
-        if value == config.get("slicer"):
-            return name
-    return "your slicer"
-
-
-def _is_program_of(exe, slicer_id):
-    """True when the file name is one of that slicer's program names
-    (the same check the Settings save makes), or when the slicer has
-    no known names to check against."""
-    try:
-        names = backends.get_backend(slicer_id).exe_names
-    except backends.BackendError:
-        return False
-    if not names:
-        return True
-    return Path(exe).name.lower() in tuple(n.lower() for n in names)
-
-
-def backend_for(config):
-    """The configured slicer's backend - everything slicer-specific.
-
-    Raises BackendError (a ProjectError, so it surfaces as a normal
-    friendly Problem page) for a slicer id without a backend.
-    """
-    return backends.get_backend(config.get("slicer") or "bambu")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -364,60 +296,33 @@ class Handler(BaseHTTPRequestHandler):
         if parts[0] == "static" and len(parts) == 2:
             return self._serve_static(parts[1])
 
-        # First run: everything funnels into the setup wizard until
-        # setup is complete (Settings stays reachable as the fallback).
-        if (not config_store.is_complete(config)
-                and parts[0] not in ("setup", "welcome")):
-            return self._redirect("/welcome")
-        if parts[0] == "welcome":
-            return self._get_wizard(config, parts[1:])
+        # First run: everything funnels into setup until it is complete.
+        if not config_store.is_complete(config) and parts != ["setup"]:
+            return self._redirect("/setup")
 
         if parts == [""]:
             return self._send_html(webui.render_home(
-                config, self._recent_entries(config), msg=self._msg(),
-                slicer_name=slicer_display_name(config)))
+                self._recent_entries(config), config.get("printers", []),
+                msg=self._msg()))
         if parts == ["tour"]:
             first = self._query().get("first", [""])[0] == "1"
             return self._send_html(webui.render_tour(
-                slicer_display_name(config), first=first,
-                msg=self._msg()))
+                first=first, msg=self._msg()))
 
         if parts == ["setup"]:
-            # The setup page must always render - it is where a broken
-            # slicer choice gets fixed - so detection failure stays quiet.
-            try:
-                backend = backend_for(config)
-                detected = backend.detect_exe()
-                texts = backend.texts
-            except backends.BackendError:
-                detected, texts = None, None
-            # The path field's value per slicer choice, so the page's
-            # script can swap it the moment another radio is chosen.
-            paths = {}
-            for slicer_id in backends.supported_ids():
-                other = backends.get_backend(slicer_id)
-                paths[slicer_id] = config_store.exe_for(
-                    config, slicer_id, other.detect_exe)
-            configured = config_store.is_complete(config)
-            if not config.get("projects_dir"):
-                config["projects_dir"] = str(config_store.DEFAULT_PROJECTS_DIR)
             return self._send_html(webui.render_setup(
-                config, detected, config_store.SLICERS,
-                configured=configured, texts=texts, paths=paths))
+                config, orca_program.detect_exe(),
+                str(config_store.DEFAULT_PROJECTS_DIR),
+                configured=config_store.is_complete(config),
+                msg=self._msg()))
+
+        if parts == ["printers"]:
+            return self._get_printers(config)
 
         if parts == ["start"]:
-            backend = backend_for(config)
-            search = self._query().get("printer_search", [""])[0].strip()
-            matches = None
-            if search:
-                matches = match_names(backend.profiles.list_presets(
-                    config.get("slicer_exe"), "machine"), search)
             return self._send_html(webui.render_start(
-                slicer_display_name(config),
-                known(config, "known_printers"),
-                matches=matches, search=search, msg=self._msg(),
-                texts=backend.texts,
-                model_file_available=backend.newjob is not None))
+                config.get("printers", []), config.get("last_printer", ""),
+                msg=self._msg()))
 
         if parts in (["api", "toolpath"], ["api", "toolpath-facts"]):
             # The sliced preview's data (Phase V): the binary segment
@@ -500,9 +405,7 @@ class Handler(BaseHTTPRequestHandler):
                 str(diagnostics.log_path()), msg=self._msg()))
 
         if parts == ["limits"]:
-            return self._send_html(webui.render_limits_page(
-                slicer_display_name(config),
-                texts=backend_for(config).texts))
+            return self._send_html(webui.render_limits_page())
 
         if parts[0] == "project":
             return self._route_get_project(parts, config)
@@ -551,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
 
         tab = parts[1] if len(parts) > 1 else "quality"
         curated = {tab_id: entries for tab_id, _name, entries
-                   in backend_for(config).catalog.TABS}
+                   in settings_catalog.TABS}
         if tab in curated:
             return self._send_html(webui.render_curated_tab(
                 session, tab, curated[tab], msg=msg))
@@ -574,17 +477,15 @@ class Handler(BaseHTTPRequestHandler):
         if tab == "backups":
             return self._send_html(webui.render_backups_tab(session, msg=msg))
         if tab == "slice":
-            backend = backend_for(config)
             # Pre-flight warnings are computed from the saved file
             # only once nothing is staged (the page refuses to
             # slice otherwise); an unreadable mesh degrades to no
             # claim inside preflight, never to an error page.
             warnings = None
-            if backend.preflight is not None and not session.pending:
-                warnings = backend.preflight.warnings(session)
+            if not session.pending:
+                warnings = preflight.warnings(session)
             return self._send_html(webui.render_slice(
-                session, slicer_display_name(config),
-                blocked_by_pending=bool(session.pending), msg=msg,
+                session, blocked_by_pending=bool(session.pending), msg=msg,
                 warnings=warnings))
         if tab == "preview":
             return self._preview_page(session, config, msg)
@@ -602,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
             if job.status == "running":
                 return self._redirect("/project/slicing")
             return self._send_html(webui.render_slice_report(
-                session, job, slicer_display_name(config), msg=msg,
+                session, job, msg=msg,
                 plates=self._sliced_plates(job)))
         if tab in ("gcode", "sliced-file"):
             return self._send_sliced(session, whole=tab == "sliced-file")
@@ -665,8 +566,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if parts == ["setup"]:
             return self._post_setup(config, field)
-        if parts[0] == "welcome":
-            return self._post_wizard(config, parts[1:], field)
+        if parts == ["printers"]:
+            return self._post_printers(config, field)
         if parts == ["tour", "done"]:
             config["tour_seen"] = True
             config_store.save(config)
@@ -704,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
         # every change staged below records where it came from - the
         # Review tab's Discard uses it to send the user back there.
         session.stage_source = self._stage_source(
-            parts, field, backend_for(config).catalog.TABS)
+            parts, field, settings_catalog.TABS)
 
         if parts[1] == "infill-answer":
             return self._post_infill_answer(session, field)
@@ -803,7 +704,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # Tab forms that stage settings.
         curated = {tab_id: entries for tab_id, _name, entries
-                   in backend_for(config).catalog.TABS}
+                   in settings_catalog.TABS}
         if parts[1] in curated:
             return self._post_curated(session, parts[1], curated[parts[1]],
                                       form, field)
@@ -823,50 +724,17 @@ class Handler(BaseHTTPRequestHandler):
     # ----------------------------------------------- POST sub-handlers
 
     def _post_setup(self, config, field):
-        problems, exe_note = self._apply_setup(config, field)
-        if problems:
-            return self._redirect("/setup", msg=" ".join(problems))
-        # The first completed setup leads into the tour (skippable);
-        # later visits to Settings go straight home.
-        target = "/" if config.get("tour_seen") else "/tour?first=1"
-        return self._redirect(
-            target, msg="Setup complete. Orca-Accessible-Wrapper is ready to use."
-                        + (f" {exe_note}" if exe_note else ""))
-
-    @staticmethod
-    def _apply_setup(config, field):
-        """Check and save the slicer, its program and the projects
-        folder (Settings and the wizard's folders step share this).
-        Returns (problems, exe_note); nothing is saved on a problem."""
-        slicer = field("slicer") or config.get("slicer") or "bambu"
-        try:
-            backend = backends.get_backend(slicer)
-        except backends.BackendError as e:
-            return [str(e)], ""
+        """Check and save where OrcaSlicer and the projects are."""
         projects_dir = field("projects_dir").strip().strip('"').strip("'")
         # Paths are the app's job to format: quotes stripped, desktop
         # shortcuts resolved, an empty field filled by detection.
         slicer_exe, exe_note = config_store.normalize_exe_path(
             field("slicer_exe"))
-        # Switching slicers: the field still holds the OLD slicer's
-        # program (its prefilled value) - that is never what the new
-        # slicer wants, so it counts as empty and the new slicer's own
-        # path (last saved, else detected) takes its place.
-        old_slicer = config.get("slicer")
-        switched = False
-        if (slicer_exe and old_slicer and slicer != old_slicer
-                and _is_program_of(slicer_exe, old_slicer)
-                and not _is_program_of(slicer_exe, slicer)):
-            slicer_exe, switched = "", True
         if not slicer_exe:
-            slicer_exe = config_store.exe_for(
-                config, slicer, backend.detect_exe)
-            if slicer_exe and switched:
-                exe_note = (f"The program path switched to "
-                            f"{backend.display_name} at {slicer_exe}.")
-            elif slicer_exe:
-                exe_note = (f"Orca-Accessible-Wrapper found {backend.display_name} "
-                            f"at {slicer_exe} by itself.")
+            slicer_exe = orca_program.detect_exe() or ""
+            if slicer_exe:
+                exe_note = (f"Orca-Accessible-Wrapper found OrcaSlicer at "
+                            f"{slicer_exe} by itself.")
         problems = []
         if projects_dir:
             try:
@@ -875,181 +743,96 @@ class Handler(BaseHTTPRequestHandler):
                 problems.append(f"Could not create the projects folder: {e}")
         else:
             problems.append("The projects folder is required.")
+        names = orca_program.EXE_NAMES
         if not slicer_exe or not Path(slicer_exe).is_file():
-            problems.append("The slicer program was not found at that "
+            problems.append("OrcaSlicer's program was not found at that "
                             "path. Leave the field empty to let "
-                            "Orca-Accessible-Wrapper look in the standard install "
-                            "places.")
-        elif (backend.exe_names
-              and Path(slicer_exe).name.lower()
-              not in tuple(n.lower() for n in backend.exe_names)):
-            expected = " or ".join(backend.exe_names)
-            detected = backend.detect_exe()
+                            "Orca-Accessible-Wrapper look in the standard "
+                            "install places.")
+        elif Path(slicer_exe).name.lower() not in [n.lower() for n in names]:
+            detected = orca_program.detect_exe()
             problems.append(
-                f"That file is not {backend.display_name}'s program - "
-                f"its program is called {expected}."
-                + (f" Orca-Accessible-Wrapper found it at {detected}; paste that, "
-                   "or leave the field empty to use it."
+                "That file is not OrcaSlicer's program - its program is "
+                f"called {' or '.join(names)}."
+                + (f" Orca-Accessible-Wrapper found it at {detected}; paste "
+                   "that, or leave the field empty to use it."
                    if detected else ""))
         if problems:
-            return problems, exe_note
-        config.update({
-            "slicer": slicer,
-            "projects_dir": projects_dir,
-            "slicer_exe": slicer_exe,
-        })
-        config_store.remember_exe(config, slicer, slicer_exe)
+            return self._redirect("/setup", msg=" ".join(problems))
+        config.update(projects_dir=projects_dir, slicer_exe=slicer_exe)
         config_store.save(config)
-        return [], exe_note
+        note = f" {exe_note}" if exe_note else ""
+        # The first setup goes on to the printer, then to the tour
+        # (skippable); later visits to Settings go straight home.
+        if not config.get("printers"):
+            return self._redirect("/printers", msg=(
+                f"Saved.{note} Next, choose your printer."))
+        return self._redirect(
+            "/" if config.get("tour_seen") else "/tour?first=1",
+            msg=f"Settings saved.{note}")
 
-    # ------------------------------------------------- setup wizard
+    # ----------------------------------------------------- printers
 
-    def _wizard_position(self, config, rest):
-        """(printer row, steps, number, step) for /welcome/<n>, or None
-        when no printer is chosen yet or n is out of range."""
-        found = wizard.choice(config.get(wizard.CONFIG_KEY, ""))
-        if not found or len(rest) != 1 or not rest[0].isdigit():
-            return None
-        steps = wizard.steps_for(found[0])
-        number = int(rest[0])
-        if not 1 <= number <= len(steps):
-            return None
-        return found, steps, number, steps[number - 1]
+    # A search through every manufacturer shows at most this many.
+    MAX_MATCHES = 100
 
-    def _get_wizard(self, config, rest):
-        configured = config_store.is_complete(config)
-        if not rest or rest == [""]:
-            return self._send_html(webui.render_wizard_choose(
-                wizard.PRINTERS, config.get(wizard.CONFIG_KEY, ""),
-                configured=configured, msg=self._msg()))
-        position = self._wizard_position(config, rest)
-        if position is None:
-            return self._redirect("/welcome")
-        (_pid, name, slicer, tested), steps, number, step = position
-        backend = backends.get_backend(slicer)
-        kind = wizard.KINDS[step]
-        values = {"slicer_name": backend.display_name}
-        projects_dir = (config.get("projects_dir")
-                        or str(config_store.DEFAULT_PROJECTS_DIR))
-        text = ""
-        if step == "install":
-            text = wizard.install_html(config[wizard.CONFIG_KEY])
-        elif kind == "folders":
-            detected = backend.detect_exe()
-            values.update(
-                projects_dir=projects_dir,
-                slicer_exe=config_store.exe_for(config, slicer,
-                                                backend.detect_exe),
-                detected=detected or "",
-                example=getattr(backend.texts, "EXE_EXAMPLE", ""))
-        elif kind == "project":
-            text = wizard.project_html(
-                slicer, projects_dir, backend.texts,
-                model_file_available=backend.newjob is not None)
-            values["projects"] = wizard.saved_projects(projects_dir)
-        elif kind == "finish":
-            values["checks"] = self._wizard_checks(config, backend, name,
-                                                   tested)
-        return self._send_html(webui.render_wizard_step(
-            name, number, len(steps), wizard.title(step, slicer), kind,
-            text_html=text, values=values, configured=configured,
-            msg=self._msg()))
+    def _get_printers(self, config):
+        """Your printers, and the list to choose more from: one
+        manufacturer's printers, a search's matches, or both combined."""
+        exe = config.get("slicer_exe")
+        maker = self._query().get("maker", [""])[0]
+        search = self._query().get("q", [""])[0].strip()
+        makers = orca_presets.makers(exe)
+        own = orca_presets.list_user_presets("machine")
+        if own:
+            makers = [("user", "Printers you saved in OrcaSlicer",
+                       len(own))] + makers
+        found = None
+        if maker or search:
+            if maker == "user":
+                found = own
+            elif maker:
+                found = orca_presets.printers(exe, maker)
+            else:
+                found = own + orca_presets.list_presets(exe, "machine")
+            found = match_names(found, search)
+        total = len(found or [])
+        if found and not maker:
+            found = found[:self.MAX_MATCHES]
+        return self._send_html(webui.render_printers(
+            config.get("printers", []), makers, maker, search, found, total,
+            problem=orca_presets.library_problem(exe),
+            first=not config.get("tour_seen"), msg=self._msg()))
 
-    @staticmethod
-    def _wizard_checks(config, backend, printer_name, tested):
-        """The finish step's sentences: what is set up and what is
-        still missing."""
-        lines = []
-        exe = config.get("slicer_exe", "")
-        if (config.get("slicer") == backend.id and exe
-                and Path(exe).is_file()):
-            lines.append(f"{backend.display_name} is installed at {exe}.")
-        else:
-            lines.append(f"{backend.display_name}'s program is not set "
-                         "yet - the folders step sets it.")
-        folder = config.get("projects_dir", "")
-        projects = (wizard.saved_projects(folder, limit=None)
-                    if folder else [])
-        if projects:
-            lines.append(f"The projects folder {folder} holds "
-                         f"{len(projects)} project"
-                         f"{'' if len(projects) == 1 else 's'}; the "
-                         f"newest is {projects[0][0]}.")
-        elif folder:
-            lines.append(f"The projects folder is {folder}. It has no "
-                         "project yet - save one from "
-                         f"{backend.display_name} before the first job.")
-        lines.append(f"The {printer_name} "
-                     + ("has been tested with Orca-Accessible-Wrapper." if tested else
-                        "has not been tested with Orca-Accessible-Wrapper yet."))
-        return lines
-
-    def _post_wizard(self, config, rest, field):
-        if not rest or rest == [""]:
-            found = wizard.choice(field("printer"))
-            if not found:
-                return self._redirect("/welcome", msg=(
-                    "Choose your printer first, then press Start the "
-                    "wizard."))
-            config[wizard.CONFIG_KEY] = found[0]
-            config_store.save(config)
-            return self._redirect("/welcome/1")
-        position = self._wizard_position(config, rest)
-        if position is None:
-            return self._redirect("/welcome")
-        (_pid, _name, slicer, _tested), steps, number, step = position
-        here = f"/welcome/{number}"
-        after = f"/welcome/{number + 1}"
-        action = field("action")
-        backend = backends.get_backend(slicer)
-        if action == "folders":
-            def wizard_field(name, default=""):
-                return slicer if name == "slicer" else field(name, default)
-            problems, exe_note = self._apply_setup(config, wizard_field)
-            if problems:
-                return self._redirect(here, msg=" ".join(problems))
-            return self._redirect(after, msg=(
-                "Saved." + (f" {exe_note}" if exe_note else "")))
-        if action == "check":
-            count = len(wizard.saved_projects(
-                config.get("projects_dir", ""), limit=None))
-            return self._redirect(here, msg=(
-                f"Found {count} project{'' if count == 1 else 's'} in "
-                "the projects folder." if count else
-                "No project in the projects folder yet."))
-        if action == "finish":
-            if not config_store.is_complete(config):
-                folders = steps.index("folders") + 1
-                return self._redirect(f"/welcome/{folders}", msg=(
-                    "One thing is still needed before Orca-Accessible-Wrapper can "
-                    "start: the projects folder and the slicer "
-                    "program."))
-            config[wizard.DONE_KEY] = True
-            config_store.save(config)
-            diagnostics.log("Setup wizard finished for "
-                            + config[wizard.CONFIG_KEY])
-            target = "/" if config.get("tour_seen") else "/tour?first=1"
-            return self._redirect(target, msg=(
-                "Setup complete. Orca-Accessible-Wrapper is ready to use."))
-        # Next and Skip simply move on.
-        return self._redirect(after if number < len(steps) else here)
+    def _post_printers(self, config, field):
+        name = field("printer")
+        back = "/printers?" + urllib.parse.urlencode(
+            {"maker": field("maker"), "q": field("q")})
+        if field("action") == "remove":
+            mine = config.get("printers", [])
+            if name in mine:
+                config["printers"] = [n for n in mine if n != name]
+                config_store.save(config)
+            return self._redirect("/printers", msg=(
+                f"{name} is no longer in your printers. Projects saved for "
+                "it are not touched."))
+        if not name:
+            return self._redirect(back, msg="Choose a printer first.")
+        if not orca_presets.is_printer(config.get("slicer_exe"), name):
+            return self._redirect(back, msg=(
+                f"OrcaSlicer has no printer named {name}."))
+        new = config_store.add_names(config, "printers", [name])
+        return self._redirect("/printers", msg=(
+            f"{name} was added to your printers." if new else
+            f"{name} is already one of your printers."))
 
     def _open_project(self, path, config, note=""):
         # slicer_exe lets the session classify keys by scope and read the
         # slicer's preset library. Raises ProjectError with guidance.
         # note: prepended to the spoken open message (e.g. how a freshly
         # created project came to be).
-        backend = backend_for(config)
-        session = backend.open_project(
+        session = slicer_project.ProjectSession(
             path, slicer_exe=config.get("slicer_exe"))
-        # The build plate types this slicer's engine honours (verified
-        # per slicer; none means the choice is not offered).
-        session.bed_types = tuple(
-            getattr(backend.texts, "BED_TYPES", ()) or ())
-        # Pages deep in the editor name the slicer through the session
-        # (the stale banner, the dialog mirrors), the same way
-        # stage_source rides on it.
-        session.slicer_name = slicer_display_name(config)
         # A slice job (running or finished) belongs to the previous
         # project; never show its report against this one.
         job = state["slice_job"]
@@ -1060,12 +843,14 @@ class Handler(BaseHTTPRequestHandler):
         state["slice_job"] = None
         state["session"] = session
         config_store.remember_recent(config, session.path)
-        # Auto-learn this project's printer and filaments into the short
-        # picker lists - "what is loaded" without asking anyone.
-        learn(config, "known_printers",
-              [session.settings.get("printer_settings_id", "")])
-        learn(config, "known_filaments",
-              session.settings.get("filament_settings_id") or [])
+        # The project's printer and filaments join the user's own lists -
+        # "what is loaded" without asking anyone.
+        config_store.add_names(
+            config, "printers",
+            [session.settings.get("printer_settings_id", "")])
+        config_store.add_names(
+            config, "filaments",
+            session.settings.get("filament_settings_id") or [])
         diagnostics.log(
             f"Opened {session.path.name} (written by "
             f"{session.application}, "
@@ -1081,24 +866,9 @@ class Handler(BaseHTTPRequestHandler):
                 + (f" {notes}" if notes else ""))
 
     def _post_new_job(self, config, field):
-        """Create a project from a model file - no slicer GUI.
-
-        The donor-merge design (see app\\newjob.py): the newest project
-        already saved for the chosen printer donates its known-good
-        settings; the engine merges the model in; the donor's objects
-        are removed again. Without a donor the answer is honest: use
-        the guided Studio way once.
-        """
-        backend = backend_for(config)
-        if backend.newjob is None:
-            return self._redirect("/start", msg=(
-                "Starting from a model file is not available for "
-                f"{slicer_display_name(config)} yet - its engine "
-                "crashes when handed a raw model file (a bug in the "
-                "slicer itself, not in your file). Import the model "
-                f"in {slicer_display_name(config)} once and save the "
-                "project into the projects folder; everything after "
-                "that happens here, including slicing."))
+        """Create a project from a model file (see newjob.py): on the
+        settings of the newest project saved for the chosen printer,
+        or on OrcaSlicer's own presets for it when there is none."""
         printer = field("printer")
         model = field("model_path").strip().strip('"')
         if not model:
@@ -1109,7 +879,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/start", msg=(
                 f"No file was found at {model}. Check the path - it "
                 "must include the folder and the file name."))
-        if model_path.suffix.lower() not in backend.newjob.MODEL_SUFFIXES:
+        if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
             return self._redirect("/start", msg=(
                 f"{model_path.name} is not a model file Orca-Accessible-Wrapper "
                 "can start from. It takes STL, STEP and OBJ files. "
@@ -1131,29 +901,31 @@ class Handler(BaseHTTPRequestHandler):
         candidates = [p for p in candidates
                       if not p.name.endswith(".pre-edit-backup.3mf")]
         candidates += [Path(p) for p in config.get("recent", [])]
-        donor = backend.newjob.find_donor(candidates, printer)
-        if donor is None:
-            return self._redirect("/start", msg=(
-                f"No project saved for {printer} exists yet, and "
-                "Orca-Accessible-Wrapper builds new projects on the settings of an "
-                "existing one. Save one project for this printer from "
-                f"{slicer_display_name(config)} into the projects "
-                "folder - every job for this printer after that starts "
-                "right here."))
+        donor = newjob.find_donor(candidates, printer)
 
         running = state["build_job"]
         if running and running.status == "running":
             return self._redirect("/building", msg=(
                 f"{running.model_name} is still being built - one "
                 "build at a time."))
-        target = backend.newjob.unique_target(projects_dir, model_path)
-        diagnostics.log(f"New job from {model_path.name} started "
-                        f"(donor {donor.name})")
-        job = build_job.BuildJob(
-            lambda: backend.newjob.create_project(exe, donor,
-                                                  [model_path], target),
-            target, model_path.name)
-        job.donor_name, job.printer = donor.name, printer
+        target = newjob.unique_target(projects_dir, model_path)
+        if donor is None:
+            source = "OrcaSlicer's own presets"
+
+            def build():
+                return newjob.create_from_presets(exe, printer, [model_path],
+                                                  target)
+        else:
+            source = donor.name
+
+            def build():
+                return newjob.create_project(exe, donor, [model_path], target)
+        diagnostics.log(f"New job from {model_path.name} started for "
+                        f"{printer} (settings from {source})")
+        config["last_printer"] = printer
+        config_store.save(config)
+        job = build_job.BuildJob(build, target, model_path.name)
+        job.source = source
         state["build_job"] = job
         return self._redirect("/building")
 
@@ -1182,9 +954,8 @@ class Handler(BaseHTTPRequestHandler):
                             f"{job.error}")
             return self._redirect("/start", msg=f"Problem: {job.error}")
         diagnostics.log(f"New job: created {job.target.name} from "
-                        f"{job.model_name} (donor {job.donor_name}) in "
+                        f"{job.model_name} (settings from {job.source}) in "
                         f"{job.elapsed()} s")
-        learn(config, "known_printers", [job.printer])
         try:
             return self._open_project(str(job.target), config,
                                       note=" ".join(job.notes))
@@ -1252,50 +1023,41 @@ class Handler(BaseHTTPRequestHandler):
                 + urllib.parse.quote(target), msg=short)
         return self._redirect(target, msg=msg)
 
-    @staticmethod
-    def _preset_lists(session, config):
-        """Preset names for the presets tab, filtered to this printer.
-
-        The filtering grammar is the backend's - preset naming is a
-        per-slicer fact (Bambu's "@BBL H2C" suffixes, for example).
-        """
-        return backend_for(config).preset_lists(
-            config.get("slicer_exe"),
-            session.settings.get("printer_settings_id", ""))
-
     def _preset_view(self, session, config):
-        """Options for the presets tab: the user's own short lists.
-
-        Selects show the presets in this project plus everything used
-        before (learned lists in the config); the search fields add
-        matches from the slicer's full library on demand.
-        """
-        full = self._preset_lists(session, config)
+        """Options for the presets tab: everything OrcaSlicer offers for
+        this printer as print profiles; for filaments and printers the
+        user's own short lists, with the search fields adding matches
+        from the full library on demand."""
+        printer = (session.staged_preset("machine")
+                   or session.settings.get("printer_settings_id", ""))
+        full = orca_presets.preset_choices(config.get("slicer_exe"), printer)
         query = self._query()
         fil_search = query.get("filament_search", [""])[0].strip()
         mach_search = query.get("printer_search", [""])[0].strip()
 
         fil_opts = []
         current_fils = session.settings.get("filament_settings_id") or []
-        for name in list(current_fils) + known(config, "known_filaments"):
+        fitting = set(full["filament"])
+        for name in list(current_fils) + [
+                n for n in config.get("filaments", []) if n in fitting]:
             if name and name not in fil_opts:
                 fil_opts.append(name)
 
         mach_opts = []
         current_mach = session.settings.get("printer_settings_id", "")
-        for name in [current_mach] + known(config, "known_printers"):
+        for name in [current_mach] + config.get("printers", []):
             if name and name not in mach_opts:
                 mach_opts.append(name)
 
         return {
-            "process": full.get("process", []),
+            "process": full["process"],
             "filament_options": fil_opts,
-            "filament_matches": (match_names(full.get("filament", []),
+            "filament_matches": (match_names(full["filament"],
                                              fil_search)
                                  if fil_search else None),
             "filament_search": fil_search,
             "machine_options": mach_opts,
-            "machine_matches": (match_names(full.get("machine", []),
+            "machine_matches": (match_names(full["machine"],
                                             mach_search)
                                 if mach_search else None),
             "printer_search": mach_search,
@@ -1310,13 +1072,13 @@ class Handler(BaseHTTPRequestHandler):
         machine = field("machine_preset")
         if machine and session.stage_preset("machine", machine):
             staged += 1
-            learn(config, "known_printers", [machine])
+            config_store.add_names(config, "printers", [machine])
         for i in range(session.filament_count()):
             name = field(f"filament_preset__{i}")
             if name and session.stage_preset("filament", name,
                                              filament_index=i):
                 staged += 1
-                learn(config, "known_filaments", [name])
+                config_store.add_names(config, "filaments", [name])
         # The which-filament-prints-each-object chooser also lives on
         # this tab (ext__<objectid>), same as on the Filaments tab.
         for o in session.objects():
@@ -1584,26 +1346,25 @@ class Handler(BaseHTTPRequestHandler):
             return query.get(name, [""])[0].strip()
 
         check = openings = None
-        if getattr(session, "supports_layer_events", False):
-            plates = {p["id"] for p in session.plates()}
-            if q("plate") in plates and q("height"):
-                check = {"plate": q("plate"), "height": q("height"),
-                         "what": q("what"), "filament": q("filament")}
-                try:
-                    check["lines"] = self._describe_height(
-                        session, check)
-                except ProjectError as e:
-                    msg = f"Problem: {e}"
-            if q("openings") in plates:
-                openings = {"plate": q("openings"),
-                            "found": session.covered_heights(
-                                q("openings"))}
-                n = len(openings["found"])
-                msg = msg or (
-                    f"Plate {q('openings')}: {n} height"
-                    f"{'s' if n != 1 else ''} found where an opening "
-                    "gets covered." if n else
-                    f"Plate {q('openings')}: no opening gets covered.")
+        plates = {p["id"] for p in session.plates()}
+        if q("plate") in plates and q("height"):
+            check = {"plate": q("plate"), "height": q("height"),
+                     "what": q("what"), "filament": q("filament")}
+            try:
+                check["lines"] = self._describe_height(
+                    session, check)
+            except ProjectError as e:
+                msg = f"Problem: {e}"
+        if q("openings") in plates:
+            openings = {"plate": q("openings"),
+                        "found": session.covered_heights(
+                            q("openings"))}
+            n = len(openings["found"])
+            msg = msg or (
+                f"Plate {q('openings')}: {n} height"
+                f"{'s' if n != 1 else ''} found where an opening "
+                "gets covered." if n else
+                f"Plate {q('openings')}: no opening gets covered.")
         return self._send_html(webui.render_layers_tab(
             session, check=check, openings=openings, msg=msg))
 
@@ -2167,8 +1928,7 @@ class Handler(BaseHTTPRequestHandler):
         if session.is_stale():
             return self._redirect("/project/quality", msg=(
                 "The project file changed on disk after Orca-Accessible-Wrapper "
-                "read it - probably saved from "
-                f"{slicer_display_name(config)}. Reload "
+                "read it - probably saved from OrcaSlicer. Reload "
                 "the file from disk (the warning on this page has the "
                 "button) and check the settings before slicing."))
         job = state["slice_job"]
@@ -2184,7 +1944,6 @@ class Handler(BaseHTTPRequestHandler):
         if not plate.isdigit():
             plate = "0"
 
-        engine = backend_for(config).engine
         # Read now: the outcome is logged on the slicer's thread.
         printer = (getattr(session, "settings", None) or {}).get(
             "printer_settings_id", "")
@@ -2195,7 +1954,7 @@ class Handler(BaseHTTPRequestHandler):
                 r = finished.report
                 diagnostics.log(
                     f"Slice finished on {session.path.name} in {e} s: "
-                    f"{engine.friendly_duration(r['total_time_s'])}"
+                    f"{orca_engine.friendly_duration(r['total_time_s'])}"
                     f" print time, {r['total_grams']:.1f} g, "
                     f"{len(r['warnings'])} warning(s)")
             elif finished.status != "cancelled":
@@ -2208,8 +1967,7 @@ class Handler(BaseHTTPRequestHandler):
         # One plate of several: the engine slices a copy holding that
         # plate alone, so the printable file holds no other plate.
         single = {}
-        if (plate != "0" and session.supports_plates
-                and len(session.plates()) > 1):
+        if plate != "0" and len(session.plates()) > 1:
             folder = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-plate-"))
             try:
                 single = {"engine_input": slicer_project.one_plate_copy(
@@ -2224,7 +1982,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "slicing the whole project's plate")
 
         state["preview"].reset()
-        state["slice_job"] = engine.SliceJob(
+        state["slice_job"] = orca_engine.SliceJob(
             exe, session.path, plate=int(plate), on_finish=log_outcome,
             **single)
         what = "all plates" if plate == "0" else f"plate {plate}"

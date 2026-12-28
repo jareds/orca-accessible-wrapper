@@ -19,7 +19,6 @@ import unittest
 import urllib.parse
 import zipfile
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 
 import support
 import config_store
@@ -53,10 +52,9 @@ def setUpModule():
     F.old_config_path = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
     config_store.save({
-        "slicer": "orca",
         "slicer_exe": str(fake_exe),
         "projects_dir": str(projects_dir),
-        "known_printers": {"orca": ["Bambu Lab H2C 0.4 nozzle"]},
+        "printers": ["Bambu Lab H2C 0.4 nozzle"],
     })
 
     # Point %APPDATA% into the sandbox too: OrcaSlicer's stand-in config
@@ -160,7 +158,7 @@ class RequestOriginTests(unittest.TestCase):
     def test_a_cross_site_post_is_refused_and_changes_nothing(self):
         before = config_store.load()
         status, _h, body = request("POST", "/setup", form={
-            "slicer": "orca", "slicer_exe": r"C:\Windows\notepad.exe",
+            "slicer_exe": r"C:\Windows\notepad.exe",
             "projects_dir": before["projects_dir"]},
             headers={"Origin": "https://evil.example",
                      "Referer": "https://evil.example/page.html",
@@ -1092,12 +1090,12 @@ class EndToEndTests(unittest.TestCase):
     def test_71_a_new_job_needs_no_saved_project(self):
         # Without a project saved for the printer, OrcaSlicer's own
         # presets are the base; the stand-in engine then fails.
-        import orca_family
+        import newjob
         import sys as _sys
-        orig = orca_family.build_from_presets_command
-        orca_family.build_from_presets_command = (
+        orig = newjob.build_from_presets_command
+        newjob.build_from_presets_command = (
             lambda *a: [_sys.executable, "-c", "pass"])
-        self.addCleanup(setattr, orca_family, "build_from_presets_command",
+        self.addCleanup(setattr, newjob, "build_from_presets_command",
                         orig)
         model = F.sandbox / "part.stl"
         model.write_bytes(b"solid part")

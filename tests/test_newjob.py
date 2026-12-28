@@ -8,12 +8,14 @@ project slices" is exactly the claim upstream could silently break
 (the -66 class of failure, see the 2026-08-31 log entry).
 """
 
+import json
 import shutil
 import sys
 import unittest
-from pathlib import Path
+from unittest import mock
 
 import support
+import geometry
 import orca_engine
 import newjob
 from slicer_project import ProjectError
@@ -287,6 +289,87 @@ class Orca25ObjectBlockTests(unittest.TestCase):
         ms = engine.load_entries(self.project)[
             engine.MODEL_SETTINGS_ENTRY].decode("utf-8")
         self.assertEqual(len(engine.object_names(ms)), 4)
+
+
+class FromPresetsTests(unittest.TestCase):
+    """The first project for a printer, built on OrcaSlicer's presets."""
+
+    X1C = "Bambu Lab X1 Carbon 0.4 nozzle"
+
+    def setUp(self):
+        import edit_bambu_3mf as engine
+        self.sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
+        self.exe = support.make_fake_orca(self.sandbox)
+        self.stl = self.sandbox / "blind-benchy.stl"
+        self.stl.write_bytes(b"\0" * 84)
+        # What the engine exports: the model sunk 20 mm into the bed.
+        entries = engine.load_entries(support.ORCA_PROJECT)
+        model = entries[engine.MODEL_ENTRY].decode("utf-8")
+        item = engine.ITEM_RE.search(model)
+        nums = [float(v) for v in item.group("transform").split()]
+        nums[11] -= 20
+        model = (model[:item.start("transform")]
+                 + " ".join(f"{v:g}" for v in nums)
+                 + model[item.end("transform"):])
+        entries[engine.MODEL_ENTRY] = model.encode("utf-8")
+        self.export = self.sandbox / "export.3mf"
+        engine.save_entries(self.export, entries)
+        self.loaded = {}
+
+    def build(self, script_args=None):
+        script = support.make_fake_export(self.sandbox)
+
+        def command(exe, machine, process, filament, models, out):
+            for path in (machine, process, filament):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.loaded[data["type"]] = data
+            return [sys.executable] + (script_args or
+                                       [str(script), out, str(self.export)])
+        target = newjob.unique_target(self.sandbox, self.stl)
+        with mock.patch.object(newjob, "build_from_presets_command", command):
+            return target, newjob.create_from_presets(
+                self.exe, self.X1C, [self.stl], target)
+
+    def test_the_model_is_set_down_on_the_plate(self):
+        target, notes = self.build()
+        self.assertIn("OrcaSlicer's own presets", notes[0])
+        self.assertIn("0.20mm Standard @BBL X1C", notes[0])
+        s = ProjectSession(target)
+        oid = s.objects()[0]["id"]
+        nums = s.effective_item_nums(oid)
+        low = min(geometry.transform_point(nums, v)[2]
+                  for v in s.object_shape(oid)[0])
+        self.assertAlmostEqual(low, 0.0, places=3)
+
+    def test_the_presets_are_complete_and_name_the_printer(self):
+        self.build()
+        process = self.loaded["process"]
+        self.assertEqual(process["wall_loops"], "2")     # inherited
+        self.assertEqual(process["compatible_printers"], [self.X1C])
+        self.assertEqual(process["from"], "system")
+        self.assertEqual(self.loaded["machine"]["name"], self.X1C)
+        self.assertNotIn("inherits", self.loaded["filament"])
+
+    def test_a_failure_quotes_the_engine_and_leaves_nothing(self):
+        with self.assertRaises(ProjectError) as ctx:
+            self.build(["-c", "print('x is not in range'); "
+                              "raise SystemExit(3)"])
+        self.assertIn("x is not in range", str(ctx.exception))
+        self.assertEqual(list(self.sandbox.glob("blind-benchy*.3mf")), [])
+
+    def test_a_printer_without_presets_is_refused(self):
+        with self.assertRaises(ProjectError) as ctx:
+            newjob.create_from_presets(
+                self.exe, "My Custom Printer 0.4 nozzle", [self.stl],
+                self.sandbox / "x.3mf")
+        self.assertIn("no print profile or no filament", str(ctx.exception))
+
+    def test_a_resting_object_is_left_alone(self):
+        import edit_bambu_3mf as engine
+        entries = engine.load_entries(support.ORCA_PROJECT)
+        model = entries[engine.MODEL_ENTRY].decode("utf-8")
+        self.assertEqual(newjob.set_objects_down(model, entries), model)
 
 
 class MarkObjectsTests(unittest.TestCase):
