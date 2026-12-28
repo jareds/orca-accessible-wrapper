@@ -37,6 +37,11 @@ KINDS = {
 }
 
 
+# Whether pages offer Browse buttons. Off in server mode, where the
+# dialog would open on the server instead of in front of the user.
+enabled = True
+
+
 class DialogUnavailable(Exception):
     """No dialog can be shown here (not Windows, or the call failed)."""
 

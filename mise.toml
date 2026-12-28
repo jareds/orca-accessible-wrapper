@@ -64,6 +64,10 @@ run_windows = ["mise run setup", "mise run setup:slicers"]
 description = "Run AccessSlice in the browser (development mode)"
 run = "python app/accessslice.py"
 
+[tasks.serve]
+description = "Run as a server other machines on your network can open (no password)"
+run = "python app/accessslice.py --server --host 0.0.0.0"
+
 [tasks.window]
 description = "Run AccessSlice in its own window, like the installed program"
 run = "python app/accessslice_window.py"

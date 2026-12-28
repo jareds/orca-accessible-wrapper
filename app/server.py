@@ -1,11 +1,11 @@
 """server.py - AccessSlice's local web server and routing.
 
-A small stdlib HTTP server bound to 127.0.0.1 only (nothing ever leaves
-this machine). Every screen is an ordinary GET page; every action is an
-ordinary POST followed by a redirect carrying a plain-language status
-message, which the next page announces through its live region. That
-pattern - post, redirect, announce - is what keeps the whole app sturdy
-for screen readers.
+A small stdlib HTTP server, bound to 127.0.0.1 unless server mode is
+told to listen on the network (servermode.py). Every screen is an
+ordinary GET page; every action is an ordinary POST followed by a
+redirect carrying a plain-language status message, which the next page
+announces through its live region. That pattern - post, redirect,
+announce - is what keeps the whole app sturdy for screen readers.
 
 Routes:
   GET  /                    home (or setup on first run)
@@ -60,6 +60,7 @@ Routes:
 """
 
 import datetime
+import ipaddress
 import json
 import shutil
 import subprocess
@@ -336,8 +337,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------- who is asking?
     #
-    # The server listens on 127.0.0.1 only, but a web page open in the
-    # user's browser can still address it - browsers let any site send
+    # The server normally listens on 127.0.0.1 only, but a web page
+    # open in the user's browser can still address it - browsers let any site send
     # form submissions to localhost, and DNS rebinding lets a site's own
     # name resolve to 127.0.0.1. Two checks close both doors, using the
     # headers browsers always attach: every request must name THIS
@@ -346,13 +347,31 @@ class Handler(BaseHTTPRequestHandler):
     # none of the origin headers is not a browser doing a cross-site
     # post (browsers always send Origin on those), so it is let through
     # - that keeps the test suite and curl usable.
+    #
+    # In server mode the browser is on another machine, so the server
+    # also answers to its machine's names and to any plain IP address:
+    # rebinding needs a NAME the attacker controls, so an address in
+    # Host always means the user's browser went there itself. The port
+    # may differ too (a forwarded port), and a post's origin must be
+    # exactly the address the request was sent to.
+
+    def _server_names(self):
+        """The machine's names in server mode, otherwise None (also on
+        the plain servers the tests put behind this handler)."""
+        return getattr(self.server, "names", None)
 
     def _own_origins(self):
+        if self._server_names() is not None:
+            # Already checked by _host_is_this_server.
+            return {"http://"
+                    + (self.headers.get("Host") or "").strip().lower()}
         port = self.server.server_address[1]
         return {f"http://{h}:{port}" for h in LOCAL_HOSTS}
 
     def _host_is_this_server(self):
         host = (self.headers.get("Host") or "").strip().lower()
+        if self._server_names() is not None:
+            return _names_this_machine(host, self._server_names())
         if ":" in host:
             name, _, port = host.rpartition(":")
         else:
@@ -380,6 +399,16 @@ class Handler(BaseHTTPRequestHandler):
             f"Refused a request that did not come from AccessSlice's own "
             f"window ({why}; Host: {self.headers.get('Host')!r}, Origin: "
             f"{self.headers.get('Origin')!r}, path: {self.path})")
+        if self._server_names() is not None:
+            return self._send_error_page(webui.page(
+                "Request refused",
+                "<h1>Request refused</h1>"
+                "<p>This request came from another website, or used a name "
+                "for this server that AccessSlice does not know, so nothing "
+                "was done.</p>"
+                "<p>If you typed the address yourself, use the server's IP "
+                "address instead, or start AccessSlice with --allow-host "
+                "followed by the name you used.</p>"), code=403)
         self._send_error_page(webui.page(
             "Request refused",
             "<h1>Request refused</h1>"
@@ -945,6 +974,8 @@ class Handler(BaseHTTPRequestHandler):
         if kind not in filedialog.KINDS:
             kind = "any"
         try:
+            if not filedialog.enabled:
+                raise filedialog.DialogUnavailable("Browse is off here")
             path = filedialog.choose(kind, current)
             return self._send_json({"path": path, "problem": ""})
         except filedialog.DialogUnavailable as e:
@@ -3268,14 +3299,39 @@ class Handler(BaseHTTPRequestHandler):
         return entries
 
 
-def make_server(port):
-    """The server bound to localhost only, not yet running.
+def _names_this_machine(host, names):
+    """Whether a Host header (lower case) is an IP address, localhost or
+    one of the names. The port is not looked at."""
+    try:
+        name = urllib.parse.urlsplit("//" + host).hostname or ""
+    except ValueError:
+        return False
+    if name in LOCAL_HOSTS or name in names:
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+class AppServer(ThreadingHTTPServer):
+    # None: only this computer's own window or browser may ask.
+    # A set (server mode): the machine's names, see "who is asking?".
+    names = None
+
+
+def make_server(port, host="127.0.0.1", names=None):
+    """The server, bound to localhost unless told otherwise, not yet
+    running. names: the machine's names, given in server mode only.
 
     The caller runs serve_forever() (usually on its own thread) and
     stops it with shutdown() - the app window does exactly that when
     it closes, so nothing keeps running behind a closed window.
     """
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd = AppServer((host, port), Handler)
+    httpd.names = names
+    return httpd
 
 
 def serve(port):

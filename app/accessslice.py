@@ -8,17 +8,23 @@ It starts the local server on 127.0.0.1 (nothing leaves this machine),
 opens your default browser on the AccessSlice page, and keeps running
 until you close the window it prints in (or press Ctrl+C).
 
+With --server it opens nothing and can be reached from other machines
+(servermode.py; --help lists the options).
+
 In the packaged, installed version of AccessSlice this same code runs
 behind a normal program icon - this file is also the development entry
 point.
 """
 
 import socket
+import sys
 import threading
 import time
 import webbrowser
 
+import filedialog
 import server
+import servermode
 
 # A fixed home port so the address is predictable, with fallbacks in case
 # something else on this machine happens to use it.
@@ -36,7 +42,11 @@ def pick_port():
     )
 
 
-def main():
+def main(argv=None):
+    args = servermode.parse(sys.argv[1:] if argv is None else argv)
+    if args.server:
+        return servermode.run(args.host, args.port, args.allow_host)
+    filedialog.enabled = sys.platform == "win32"
     port = pick_port()
     url = f"http://127.0.0.1:{port}/"
 
@@ -58,4 +68,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

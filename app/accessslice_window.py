@@ -7,6 +7,7 @@ prints to a console instead.
 
     python app\\accessslice_window.py            the window, as installed
     python app\\accessslice_window.py --serve 8470   server only (tests)
+    python app\\accessslice_window.py --server       server mode (servermode.py)
 """
 
 import sys

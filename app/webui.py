@@ -22,6 +22,7 @@ from urllib.parse import quote as urlquote
 import json
 
 import engine_driver
+import filedialog
 import geometry
 import layer_events
 from version import VERSION
@@ -136,7 +137,10 @@ def browse_button(field_id, kind, what):
     """A Browse button for a path field: app.js shows it and, when it is
     pressed, opens Windows' Open dialog (POST /browse) and puts the
     chosen path into the field. Hidden without script, where the field
-    still takes a typed or pasted path as always."""
+    still takes a typed or pasted path as always. Left out where no
+    dialog can open in front of the user (filedialog.enabled)."""
+    if not filedialog.enabled:
+        return ""
     return (f'<button type="button" class="browse-button" hidden '
             f'data-browse-for="{esc(field_id)}" '
             f'data-browse-kind="{esc(kind)}">Browse for {esc(what)}'

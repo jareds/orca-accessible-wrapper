@@ -13,6 +13,26 @@ OrcaSlicer 2.5.4 into `.tools/orca/` (about 200 MB to download).
 Both folders are git-ignored. The Settings page finds that OrcaSlicer
 by itself. Slicing needs no display.
 
+## Using it from another machine
+
+    mise run serve
+
+runs AccessSlice as a server without opening a browser, listening on
+port 8462 on every network the machine is on, and prints the addresses
+to open. Options go after the task name, for example
+`mise run serve --port 9000`. `python app/accessslice.py --server`
+without `--host` listens on the machine itself only.
+
+- Files stay on the machine running AccessSlice: type paths as they
+  are there. There are no Browse buttons in this mode.
+- There is no password and no encryption. Anyone who can reach the port
+  can use every page, including the setting for which program runs as
+  the slicer. Use it only on a network you trust.
+- The server answers to its IP addresses and its own host name. For any
+  other name, such as a full Tailscale name, add `--allow-host NAME`.
+- The firewall has to let the port in. On NixOS:
+  `networking.firewall.allowedTCPPorts = [ 8462 ];`
+
 ## System libraries
 
 OrcaSlicer is a desktop program, so it needs GTK 3, WebKitGTK 4.1,

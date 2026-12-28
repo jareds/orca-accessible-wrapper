@@ -466,6 +466,14 @@ development mode. The installed program's entry point is
 `pip install pywebview`). Starting a job from a STEP file needs
 `pip install cascadio` (the installed program carries it).
 
+To use it from another computer's browser, run it as a server:
+
+    python app/accessslice.py --server --host 0.0.0.0
+
+There is no password: anyone who can reach the port can use it, so do
+this only on a network you trust. `docs/linux-development.md` has the
+details.
+
 ### Running the tests
 
     python -m unittest discover -s tests -v
@@ -495,6 +503,7 @@ itself. Code signing is one configuration file away; see
   - `accessslice_window.py`, `appwindow.py` - the installed program's
     entry point: its own window, the server stopped when it closes.
   - `server.py` - the local web server and routing.
+  - `servermode.py` - running as a server without a window.
   - `webui.py` - every screen as accessible server-rendered HTML.
   - `wizard.py` - the setup wizard's printers and steps.
   - `backends/` - one module per slicer (Bambu Studio, Creality

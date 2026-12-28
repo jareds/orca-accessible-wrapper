@@ -34,6 +34,7 @@ import webbrowser
 import diagnostics
 import online
 import server
+import servermode
 import updater
 from version import VERSION
 
@@ -182,6 +183,9 @@ def main(argv=None):
     if len(argv) == 2 and argv[0] == "--serve":
         serve_only(int(argv[1]))
         return 0
+    if "--server" in argv:
+        args = servermode.parse(argv)
+        return servermode.run(args.host, args.port, args.allow_host)
     try:
         return run()
     except Exception as e:  # noqa: BLE001 - a windowed program has no console
