@@ -50,6 +50,24 @@ SCOPE_FOLDERS = {
 _DEFAULT = object()
 
 
+def shipped_profiles(slicer_exe):
+    """The install's profiles folder (it may not exist), or None.
+
+    <program folder>/resources/profiles on Windows and in an unpacked
+    AppImage; a Linux package keeps the program in bin/ and the rest in
+    share/OrcaSlicer/, and an AppImage's own program sits in bin/ too.
+    """
+    if not slicer_exe:
+        return None
+    folder = Path(slicer_exe).parent
+    first = folder / "resources" / "profiles"
+    for root in (first, folder.parent / "resources" / "profiles",
+                 folder.parent / "share" / "OrcaSlicer" / "profiles"):
+        if root.is_dir():
+            return root
+    return first
+
+
 def library_root(slicer_exe, vendor="BBL"):
     """The vendor profile folder for a slicer executable, or None.
 
@@ -60,7 +78,7 @@ def library_root(slicer_exe, vendor="BBL"):
     """
     if not slicer_exe:
         return None
-    root = Path(slicer_exe).parent / "resources" / "profiles" / vendor
+    root = shipped_profiles(slicer_exe) / vendor
     return root if root.is_dir() else None
 
 

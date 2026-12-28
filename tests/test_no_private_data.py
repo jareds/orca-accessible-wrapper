@@ -31,7 +31,7 @@ BAMBU_SERIAL = re.compile(rb"\b[0-9]{2}[A-Z][A-Z0-9]{12}\b")
 TEXT_SUFFIXES = {".py", ".md", ".txt", ".json", ".html", ".js",
                  ".css", ".cfg", ".yaml", ".yml", ".ini", ".iss", ".spec"}
 SKIP_DIRS = {".git", "__pycache__", "backups", "sliced", "build", "dist",
-             "output"}
+             "output", ".tools", ".venv"}
 
 
 def _tracked_text_files():

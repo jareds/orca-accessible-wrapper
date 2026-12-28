@@ -47,7 +47,7 @@ _dll_dirs = []  # add_dll_directory handles must stay alive
 def load_kernel():
     """cascadio's compiled core (the module with step_to_obj), or None.
 
-    Loaded straight from its .pyd, without the cascadio package's
+    Loaded straight from its .pyd (.so on Linux), without the cascadio package's
     Python half: that half imports numpy (for trimesh integration
     AccessSlice does not use), and the packaged program carries no
     numpy. The OpenCASCADE DLLs sit in cascadio.libs beside the
@@ -63,7 +63,8 @@ def load_kernel():
             continue
         package = Path(base) / "cascadio"
         try:
-            core = next(package.glob("_core*.pyd"), None)
+            core = next((p for p in package.glob("_core*")
+                         if p.suffix in (".pyd", ".so")), None)
         except OSError:
             continue
         if core is None:

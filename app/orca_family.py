@@ -56,6 +56,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -101,10 +102,14 @@ class Flavour:
         self.texts = texts
 
     def appdata_root(self):
-        """The slicer's own folder under %APPDATA%, or None."""
+        """The slicer's own config folder, or None: under %APPDATA% on
+        Windows, under $XDG_CONFIG_HOME or ~/.config on Linux."""
         appdata = os.environ.get("APPDATA")
         if not appdata:
-            return None
+            if sys.platform == "win32":
+                return None
+            appdata = (os.environ.get("XDG_CONFIG_HOME")
+                       or Path.home() / ".config")
         for name in self.appdata_names:
             root = Path(appdata) / name
             if root.is_dir():
@@ -157,8 +162,7 @@ class FamilyProfiles:
 
     @staticmethod
     def _shipped(slicer_exe):
-        return (Path(slicer_exe).parent / "resources" / "profiles"
-                if slicer_exe else None)
+        return profiles.shipped_profiles(slicer_exe)
 
     @staticmethod
     def _shipped_has(shipped, vendor):

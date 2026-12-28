@@ -1,11 +1,17 @@
-# AccessSlice development environment for a Windows VM (local only,
-# git-ignored). First run, from an elevated terminal:
+# The development environment, for Windows and Linux. First run (on
+# Windows from an elevated terminal):
 #
 #   mise trust
 #   mise install
 #   mise run bootstrap
 #
-# Then open each slicer once so it writes its preset folders.
+# On Windows, then open each slicer once so it writes its preset
+# folders. On Linux see docs/linux-development.md.
+
+[settings]
+# The ready-built Python, also where mise is set to compile everything
+# (nixpkgs' mise is): seconds instead of many minutes.
+python.compile = false
 
 [tools]
 python = "3.13"
@@ -18,12 +24,18 @@ PYTHONUTF8 = "1"
 # --- Setup ------------------------------------------------------------
 
 [tasks.setup]
-description = "Install pywebview and PyInstaller into .venv"
-# uv pip, not pip: a venv made by uv has no pip in it.
-run = "uv pip install --upgrade pywebview pyinstaller"
+description = "Install the Python packages into .venv"
+# uv pip, not pip: a venv made by uv has no pip in it. The window and
+# the installer are Windows only for now.
+run = "uv pip install --upgrade cascadio"
+run_windows = "uv pip install --upgrade cascadio pywebview pyinstaller"
+
+[tasks."setup:orca"]
+description = "Linux: download OrcaSlicer into .tools and check that it runs"
+run = "python scripts/install_orca_linux.py"
 
 [tasks."setup:slicers"]
-description = "Install the slicers and Inno Setup with winget (run elevated)"
+description = "Windows: install the slicers and Inno Setup with winget (run elevated)"
 shell = "powershell -NoProfile -Command"
 run = '''
 $ids = 'Bambulab.Bambustudio', 'Prusa3D.PrusaSlicer', 'Creality.CrealityPrint', 'SoftFever.OrcaSlicer', 'JRSoftware.InnoSetup'
@@ -37,13 +49,14 @@ foreach ($id in $ids) {
 '''
 
 [tasks."upgrade:slicers"]
-description = "Upgrade everything winget manages to the latest version"
+description = "Windows: upgrade everything winget manages to the latest version"
 shell = "powershell -NoProfile -Command"
 run = "winget upgrade --all --silent --accept-package-agreements --accept-source-agreements"
 
 [tasks.bootstrap]
-description = "Python packages, slicers and Inno Setup"
-depends = ["setup", "setup:slicers"]
+description = "Python packages and OrcaSlicer (Windows: every slicer and Inno Setup)"
+run = ["mise run setup", "mise run setup:orca"]
+run_windows = ["mise run setup", "mise run setup:slicers"]
 
 # --- Running ----------------------------------------------------------
 

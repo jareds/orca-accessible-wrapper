@@ -1367,8 +1367,10 @@ def make_fake_anycubic(sandbox):
 
 
 def real_orca_exe():
-    path = Path(r"C:\Program Files\OrcaSlicer\orca-slicer.exe")
-    return path if path.is_file() else None
+    """OrcaSlicer where the app itself finds it, or None."""
+    import backends
+    path = backends.get_backend("orca").detect_exe()
+    return Path(path) if path else None
 
 
 def real_anycubic_exe():

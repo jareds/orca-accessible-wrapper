@@ -17,3 +17,7 @@ packaging/output/
 
 # Local code-signing configuration (certificate selection); never shared
 packaging/signing.json
+
+# The mise environment and the slicer it downloads (mise.toml)
+.venv/
+.tools/
