@@ -3,7 +3,7 @@ SuperTack, Cool...) on the Adhesion tab - asked for by a blind user in
 December 2026: Orca-Accessible-Wrapper showed the plate but could not change it.
 
 Only the values OrcaSlicer's engine was verified to honour are
-offered (2026-12-05, docs/log.md): an unknown curr_bed_type is sliced
+offered (2026-12-05): an unknown curr_bed_type is sliced
 as a Cool Plate without a word, so offering one would be a trap.
 
 The committed H2C test project has four filaments; the Benchy prints

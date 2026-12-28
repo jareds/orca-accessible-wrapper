@@ -3,14 +3,24 @@
 Everything here turns the source tree into the program users install.
 Build machine only; users need none of it.
 
+The build runs on Windows. With mise (see `mise.toml`), from an elevated
+terminal the first time:
+
+    mise run bootstrap
+    mise run build
+
+Without it, install Inno Setup 6 and then:
+
     pip install pyinstaller pywebview cascadio
     python packaging\build.py            bundle + installer
     python packaging\build.py --bundle   the PyInstaller bundle only
     python packaging\build.py --unsigned ignore signing.json this time
 
-- `Orca-Accessible-Wrapper.spec` - the PyInstaller recipe (one-folder, no console,
-  the static folder as data, the 3MF engine as
-  a bundled module, the version resource).
+- `Orca-Accessible-Wrapper.spec` - the PyInstaller recipe (one folder, the
+  static files as data, the 3MF engine as a bundled module, the version
+  resource). It makes two programs: `Orca-Accessible-Wrapper.exe` has its
+  own window, `Orca-Accessible-Wrapper-Server.exe` a console for server
+  mode.
 - `Orca-Accessible-Wrapper.iss` - the Inno Setup script (per-user install, WebView2
   check, shortcuts, uninstaller, optional signing).
 - `build.py` - runs both, in order, and signs when configured.
@@ -25,12 +35,29 @@ version resource), `dist\Orca-Accessible-Wrapper\` (the bundle), `output\`
 
 After a build, the suite drives the built program itself:
 
-    python -m unittest tests.test_packaged -v
+    mise run test:packaged
+
+## Checking a build by hand
+
+What the tests cannot see. Nobody has done this for this fork yet:
+
+- Install it, start it from the Start menu, and read the first page with
+  a screen reader.
+- Go through setup: OrcaSlicer is found by itself, each Browse button
+  opens a dialog, and focus returns to the field.
+- Add a printer, build a project from an STL and from a STEP file, and
+  slice it. No black console window may appear.
+- Press Download the G-code in the window: Windows asks where to save it,
+  and the file is there afterwards.
+- Close the window: no Orca-Accessible-Wrapper process stays behind.
+- Run `Orca-Accessible-Wrapper-Server.exe --host 0.0.0.0`, allow it in the
+  Windows firewall, and open the address it prints from another machine.
+- Uninstall it: the projects folder and the settings stay.
 
 ## Code signing
 
-Signing attaches a certificate to `Orca-Accessible-Wrapper.exe`, the installer and
-the uninstaller, so Windows can show who built them and that they were
+Signing attaches a certificate to both programs, the installer and the
+uninstaller, so Windows can show who built them and that they were
 not altered. It needs signtool from the Windows SDK (found
 automatically) and a certificate. The build signs when
 `packaging\signing.json` exists:

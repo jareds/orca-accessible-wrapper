@@ -4,7 +4,7 @@ NFC tag he needs a pause at a layer, which Bambu Studio offers only in
 the Preview's visual layer slider.
 
 The slicer keeps them in Metadata/custom_gcode_per_layer.xml. What the
-engine does with it was proven by slicing (2026-12-07, docs/log.md):
+engine does with it was proven by slicing (2026-12-07):
 an event at top_z runs before the layer whose top is top_z; a filament
 change is dropped unless the plate's mode matches the filaments its
 objects print with. The real-engine test at the end checks the G-code.

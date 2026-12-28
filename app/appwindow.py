@@ -22,11 +22,11 @@ program runs.
 """
 
 import ctypes
-import os
 import socket
 import sys
 import threading
 import webbrowser
+from pathlib import PureWindowsPath
 
 import diagnostics
 import server
@@ -158,8 +158,17 @@ def serve_only(port):
         stop_server(httpd)
 
 
+def is_server_program(exe):
+    """True for the installed Orca-Accessible-Wrapper-Server.exe: the same
+    program with a console, so that server mode can print its addresses
+    and be stopped with Ctrl+C."""
+    return PureWindowsPath(exe).stem.lower().endswith("-server")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if is_server_program(sys.executable) and "--server" not in argv:
+        argv = ["--server", *argv]
     if len(argv) == 2 and argv[0] == "--serve":
         serve_only(int(argv[1]))
         return 0

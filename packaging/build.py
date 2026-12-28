@@ -8,13 +8,14 @@ Steps, in order:
 1. Write packaging\\build\\version_info.txt from app\\version.py so the
    .exe carries the version in its file properties.
 2. PyInstaller one-folder bundle from packaging\\Orca-Accessible-Wrapper.spec into
-   packaging\\dist\\Orca-Accessible-Wrapper\\ (Orca-Accessible-Wrapper.exe + _internal).
+   packaging\\dist\\Orca-Accessible-Wrapper\\ (Orca-Accessible-Wrapper.exe,
+   Orca-Accessible-Wrapper-Server.exe for server mode, and _internal).
 3. Inno Setup (ISCC.exe) compiles packaging\\Orca-Accessible-Wrapper.iss into
    packaging\\output\\Orca-Accessible-Wrapper-Setup-<version>.exe.
 
 Code signing happens in the same run when packaging\\signing.json
 exists (it is git-ignored; packaging\\signing.example.json shows the
-shape and packaging\\README.md the options): Orca-Accessible-Wrapper.exe is
+shape and packaging\\README.md the options): both programs are
 signed after step 2, and Inno Setup signs the installer and the
 uninstaller it embeds. Without that file the build is unsigned, which
 is how the first release ships. --unsigned skips signing even when
@@ -169,11 +170,12 @@ def build_bundle(signing=None):
          "--distpath", PACKAGING / "dist", "--workpath", PACKAGING / "build",
          PACKAGING / "Orca-Accessible-Wrapper.spec"])
     exe = dist / "Orca-Accessible-Wrapper.exe"
-    if not exe.is_file():
-        raise SystemExit(f"PyInstaller finished but {exe} is missing")
-    print(f"bundle: {exe}")
-    if signing:
-        sign_file(signing, exe)
+    for made in (exe, exe.with_name("Orca-Accessible-Wrapper-Server.exe")):
+        if not made.is_file():
+            raise SystemExit(f"PyInstaller finished but {made} is missing")
+        print(f"bundle: {made}")
+        if signing:
+            sign_file(signing, made)
     return exe
 
 

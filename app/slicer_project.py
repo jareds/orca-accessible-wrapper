@@ -2147,6 +2147,10 @@ class ProjectSession:
         if not model_path.is_file():
             raise ProjectError(f"The model file {model_path} was not "
                                "found.")
+        import newjob
+        if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
+            raise ProjectError(f"{model_path.name} cannot be added: only "
+                               "STL, STEP and OBJ files can.")
         if not exe:
             raise ProjectError("The slicer program path is not set - "
                                "see Settings.")

@@ -10,8 +10,7 @@ compatible with GPL-3.0.
 ## Three.js
 
 - File: `app/static/three.min.js` (release r160, the UMD build,
-  fetched from cdnjs on 2026-08-30 for the viewport spike; a copy
-  also lives in `experiments/viewport-spike/`).
+  fetched from cdnjs on 2026-08-30).
 - Used by: the 3D view on the Placement tab (`app/static/viewport.js`)
   and the sliced preview (`app/static/preview.js`).
 - Licence: MIT. Copyright 2010-2023 Three.js Authors. The licence
@@ -80,5 +79,4 @@ bundles, unchanged, beside Orca-Accessible-Wrapper's own code:
 - **Inno Setup** builds the installer; its runtime is bundled in the
   installer under the Inno Setup licence, which permits this.
 
-Each package's own licence text is in its distribution; the versions
-used are recorded in `docs/log.md` (2026-09-07).
+Each package's own licence text is in its distribution.

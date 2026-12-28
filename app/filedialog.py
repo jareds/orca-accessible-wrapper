@@ -25,11 +25,11 @@ from ctypes import wintypes
 # always added last, so nothing is ever unreachable.
 KINDS = {
     "model": ("Choose the model file",
-              [("Model files (STL, STEP, OBJ, 3MF)",
-                "*.stl;*.step;*.stp;*.obj;*.3mf")]),
+              [("Model files (STL, STEP, OBJ)",
+                "*.stl;*.step;*.stp;*.obj")]),
     "project": ("Choose the project file",
                 [("Project files (3MF)", "*.3mf")]),
-    "exe": ("Choose the slicer program",
+    "exe": ("Choose OrcaSlicer's program",
             [("Programs", "*.exe")]),
     "folder": ("Choose the folder", []),
 }

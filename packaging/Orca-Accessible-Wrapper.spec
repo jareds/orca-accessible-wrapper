@@ -9,10 +9,11 @@ Run from the repository root (build.py does this):
 ONE-FOLDER layout (Orca-Accessible-Wrapper.exe beside an _internal folder) - it
 starts faster than a one-file bundle and draws fewer antivirus false
 positives. No console window: the program is its own window
-(app\appwindow.py). Everything the app reads at run time travels as
-data: the static folder (stylesheet, scripts, the vendored Three.js)
-and the 3MF engine from tools\ (imported
-as a module, so it lives in the bundle's module archive). The data
+(app\appwindow.py). Orca-Accessible-Wrapper-Server.exe beside it is the
+same program with a console, for server mode. Everything the app reads
+at run time travels as data: the static folder (stylesheet, scripts, the
+vendored Three.js) and the 3MF engine from tools\ (imported as a module,
+so it lives in the bundle's module archive). The data
 list is built from the folder contents, so a new static file can
 never be forgotten.
 """
@@ -78,8 +79,26 @@ exe = EXE(
     version=str(ROOT / "packaging" / "build" / "version_info.txt"),
 )
 
+# The same program with a console, for server mode: it prints the
+# addresses to open and stops with Ctrl+C (appwindow.is_server_program).
+server_exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="Orca-Accessible-Wrapper-Server",
+    icon=str(ROOT / "packaging" / "orca-accessible-wrapper.ico"),
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=True,
+    version=str(ROOT / "packaging" / "build" / "version_info.txt"),
+)
+
 coll = COLLECT(
     exe,
+    server_exe,
     a.binaries,
     a.datas,
     strip=False,

@@ -300,6 +300,15 @@ class BambuObjectOps(unittest.TestCase):
         self.assertTrue(_no_overlap(self.s))
         self.assertEqual(engine.verify(self.path, list(self.s.entries)), [])
 
+    def test_add_model_refuses_a_file_the_engine_cannot_add(self):
+        """OrcaSlicer takes one 3MF only, and that is the project."""
+        project = self.sandbox / "other.3mf"
+        project.write_bytes(b"PK")
+        with self.assertRaises(ProjectError) as ctx:
+            self.s.stage_add_model(str(project), "fake.exe")
+        self.assertIn("STL, STEP and OBJ", str(ctx.exception))
+        self.assertEqual(self.s.pending, [])
+
     def test_add_model_needs_a_real_file_and_a_slicer(self):
         with self.assertRaises(ProjectError):
             self.s.stage_add_model(str(self.sandbox / "missing.stl"), "x")

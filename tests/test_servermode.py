@@ -7,6 +7,7 @@ import contextlib
 import http.client
 import io
 import socket
+import sys
 import threading
 import unittest
 from unittest import mock
@@ -128,6 +129,17 @@ class TestCommandLine(unittest.TestCase):
                 self.assertEqual(main(argv), 0)
             run.assert_called_once_with("0.0.0.0", 9000,
                                         ["a.example", "b.example"])
+
+    def test_the_installed_server_program_needs_no_option(self):
+        folder = "C:\\Program Files\\Orca-Accessible-Wrapper\\"
+        with mock.patch.object(sys, "executable", folder
+                               + "Orca-Accessible-Wrapper-Server.exe"), \
+                mock.patch.object(servermode, "run",
+                                  return_value=0) as run:
+            self.assertEqual(appwindow.main(["--port", "9000"]), 0)
+        run.assert_called_once_with(None, 9000, None)
+        self.assertFalse(appwindow.is_server_program(
+            folder + "Orca-Accessible-Wrapper.exe"))
 
     def test_wrong_options_are_refused(self):
         for argv in (["--host", "0.0.0.0"], ["--port", "9000"],

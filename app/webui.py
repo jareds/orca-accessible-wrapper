@@ -1,6 +1,6 @@
 ﻿"""webui.py - every Orca-Accessible-Wrapper screen as server-rendered HTML.
 
-Design rules (from docs/v1-screens-and-workflow.md), applied everywhere:
+Design rules, applied everywhere:
 
 - One h1 per page saying where you are; h2/h3 below - navigable by
   screen-reader heading keys.
@@ -1784,7 +1784,7 @@ def render_placement_tab(session, msg=None):
         return f"""
   <div class="setting-row">
     <label for="f-addmodel__{esc(pid)}">Add a model file to this plate -
-    the full path of an STL, STEP, OBJ or 3MF file (it is laid out with
+    the full path of an STL, STEP or OBJ file (it is laid out with
     the rest of the plate, spilling onto new plates when it does not fit){note}</label>
     <input type="text" id="f-addmodel__{esc(pid)}" name="addmodel__{esc(pid)}"
            value="" size="60">

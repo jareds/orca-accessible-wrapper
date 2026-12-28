@@ -102,6 +102,8 @@ class TestPackagedProgram(unittest.TestCase):
         source = sorted(p.name for p in
                         (support.APP_DIR / "static").iterdir() if p.is_file())
         self.assertEqual(shipped, source)
+        self.assertTrue(
+            EXE.with_name("Orca-Accessible-Wrapper-Server.exe").is_file())
         self.assertTrue((INTERNAL / "webview" / "lib"
                          / "Microsoft.Web.WebView2.Core.dll").is_file())
 

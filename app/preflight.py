@@ -6,7 +6,7 @@ settings and the objects' real meshes - so a blind user hears about a
 doomed job before the engine spends minutes on it, alongside the
 engine's own warnings the slice report already quotes.
 
-Design rules (docs\\todo.md):
+Design rules:
 - Warnings never block. The user decides ("never act uninvited").
 - Plain words with real numbers, every number from the file.
 - Every check is test-pinned; the wording is judged by Edis under NVDA.

@@ -17,10 +17,13 @@ contribution is judged by that purpose first.
 
 ## Working on the code
 
-- Run it from the source tree with `python app\orca_accessible_wrapper.py` (a
-  browser tab) or `python app\orca_accessible_wrapper_window.py` (the program's
-  own window; needs `pip install pywebview`).
-- Run the tests with `python -m unittest discover -s tests -v`.
+- Set up with [mise](https://mise.jdx.dev): `mise trust`, `mise install`,
+  `mise run bootstrap`. It brings Python, the packages and OrcaSlicer, on
+  Windows (from an elevated terminal) and Linux.
+- Run it with `mise run dev` (a browser tab), `mise run window` (its own
+  window, Windows only) or `mise run serve` (a server for your network).
+- Run the tests with `mise run test`. The checks that slice for real need
+  OrcaSlicer; the rest need nothing and never touch your settings.
 - Keep settings values as the slicer stores them; never reformat a
   value behind the user's back.
 - Plain words on screen. Technical detail goes to the diagnostics log.
@@ -46,6 +49,5 @@ an issue report or a bug description needs no agreement at all.
 
 Say what you pressed, what your screen reader said, and what you
 expected, and paste the end of the Diagnostics page (Home, then
-Diagnostics). That is enough to fix nearly anything. Never paste your
-printer's address, password or serial number; the Diagnostics log
-does not contain them, but a project file might.
+Diagnostics). That is enough to fix nearly anything. The log names your
+files and folders, so read it before you paste it.
