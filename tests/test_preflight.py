@@ -13,7 +13,7 @@ blocking. Covers
   override (Bambu Studio) and the K2 Plus Dodecagon (Creality Print) -
   through both backends, with staged edits, per-object overrides, an
   unreadable threshold and a missing mesh all handled honestly, and
-- the Slice-and-send page over real HTTP: the list above the Slice now
+- the Slice page over real HTTP: the list above the Slice now
   button, the spoken "nothing to warn about", and no list at all while
   changes are still staged.
 - check 2, by-object clearances: the footprint maths (convex outline,
@@ -278,7 +278,7 @@ H = HttpFixture
 
 
 class SendPageTests(unittest.TestCase):
-    """The warnings list on the Slice-and-send page, over real HTTP."""
+    """The warnings list on the Slice page, over real HTTP."""
 
     @classmethod
     def setUpClass(cls):
@@ -306,7 +306,6 @@ class SendPageTests(unittest.TestCase):
             H.httpd.shutdown()
             H.httpd.server_close()
         server.state["session"] = None
-        server.state["watcher"].stop()
         config_store.CONFIG_PATH = H.old_config_path
         if H.old_appdata is None:
             os.environ.pop("APPDATA", None)
@@ -328,11 +327,11 @@ class SendPageTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_the_send_page_speaks_the_check_in_every_state(self):
+    def test_the_slice_page_speaks_the_check_in_every_state(self):
         status, _ = self.request("POST", "/open", {"path": str(self.project)})
         self.assertEqual(status, 303)
         # Supports on as saved: the section is there and says so.
-        status, body = self.request("GET", "/project/send")
+        status, body = self.request("GET", "/project/slice")
         self.assertEqual(status, 200)
         self.assertIn("Warnings before slicing", body)
         self.assertIn("Nothing to warn about", body)
@@ -341,13 +340,13 @@ class SendPageTests(unittest.TestCase):
         # A staged change: no slicing, no pre-flight list either.
         session = server.state["session"]
         session.stage_setting("enable_support", "0")
-        status, body = self.request("GET", "/project/send")
+        status, body = self.request("GET", "/project/slice")
         self.assertIn("Save before slicing", body)
         self.assertNotIn("Warnings before slicing", body)
         # Saved with supports off: the Benchy is named, numbers and all,
         # above the Slice now button.
         session.save()
-        status, body = self.request("GET", "/project/send")
+        status, body = self.request("GET", "/project/slice")
         self.assertEqual(status, 200)
         self.assertIn("blind-Benchy.stl: supports are off", body)
         self.assertIn("about 43 square centimetres", body)
@@ -362,7 +361,7 @@ class SendPageTests(unittest.TestCase):
         lift_object_in_file(floating, "2", 12)
         status, _ = self.request("POST", "/open", {"path": str(floating)})
         self.assertEqual(status, 303)
-        status, body = self.request("GET", "/project/send")
+        status, body = self.request("GET", "/project/slice")
         self.assertIn("floats 12 mm above the plate", body)
         conn = http.client.HTTPConnection("127.0.0.1", H.port, timeout=60)
         try:

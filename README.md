@@ -11,9 +11,11 @@ ordinary pages instead of a touchscreen.
 It is free and open source. It is a fork of
 [AccessSlice](https://github.com/Accessible3D-Edis/AccessSlice) by Edis
 Adilovic, changed since December 2026 and developed separately. It is
-being reduced to one job: making G-code with OrcaSlicer. Until that is
-finished, parts of this page still describe other slicers and sending
-prints.
+being reduced to one job: making G-code with OrcaSlicer. **Sending
+prints and controlling printers have been removed**: the slice report has
+a link that downloads the G-code, and taking it to the printer is up to
+you. Parts of this page still describe the old sending and the other
+slicers; they will be rewritten.
 
 ## Contents
 

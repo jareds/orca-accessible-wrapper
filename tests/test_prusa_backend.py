@@ -572,9 +572,7 @@ class BackendTests(SandboxCase):
         self.assertIs(b.catalog, prusa_catalog)
         self.assertIs(b.engine, prusa_engine)
         self.assertIs(b.newjob, prusa_newjob)
-        self.assertIsNone(b.printer_switch)
-        self.assertEqual(b.lan.__name__, "prusalink")  # since 2026-09-07
-        self.assertIn("slice", b.texts.SHORTCUTS)
+        self.assertIn("import", b.texts.SHORTCUTS)
         self.assertIn("prusa", backends.supported_ids())
         self.assertIn(("prusa", "PrusaSlicer", True), config_store.SLICERS)
 
@@ -670,7 +668,6 @@ class EditorOverHttpTests(unittest.TestCase):
             H.httpd.shutdown()
             H.httpd.server_close()
         server.state["session"] = None
-        server.state["watcher"].stop()
         config_store.CONFIG_PATH = H.old_config_path
         if H.old_appdata is None:
             os.environ.pop("APPDATA", None)
@@ -701,7 +698,7 @@ class EditorOverHttpTests(unittest.TestCase):
                  "/project/speed", "/project/adhesion", "/project/others",
                  "/project/filaments", "/project/presets",
                  "/project/placement", "/project/all", "/project/all?q=fan",
-                 "/project/review", "/project/backups", "/project/send",
+                 "/project/review", "/project/backups", "/project/slice",
                  "/project/object/1", "/project/setting/perimeters",
                  "/project/setting/temperature", "/limits", "/"]
         for url in pages:
@@ -716,10 +713,9 @@ class EditorOverHttpTests(unittest.TestCase):
         status, body, _l = self.request("GET", "/project/filaments")
         self.assertIn("Nozzle temperature", body)
         self.assertNotIn("nozzle_temperature", body)
-        status, body, _l = self.request("GET", "/project/send")
+        status, body, _l = self.request("GET", "/project/slice")
         self.assertIn("Warnings before slicing", body)
         self.assertIn("Nothing to warn about", body)
-        self.assertIn("Ctrl+R", body)
         # A curated edit travels page -> staging -> file.
         status, _b, loc = self.request("POST", "/project/strength", {
             "__present": ["fill_density", "thick_bridges"],

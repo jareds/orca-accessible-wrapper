@@ -462,7 +462,6 @@ class AutoPlacementHttpTests(unittest.TestCase):
             H.httpd.shutdown()
             H.httpd.server_close()
         server.state["session"] = None
-        server.state["watcher"].stop()
         config_store.CONFIG_PATH = H.old_config_path
         if H.old_appdata is None:
             os.environ.pop("APPDATA", None)

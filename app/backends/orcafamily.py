@@ -8,10 +8,8 @@ CLIs produce), the preset-or-donor project builder, Bambu's settings
 catalog and pre-flight key table.
 """
 
-import subprocess
 from pathlib import Path
 
-import noconsole
 import orca_engine
 import orca_family
 import preflight
@@ -28,8 +26,6 @@ class OrcaFamilyBackend(SlicerBackend):
     ProjectError = slicer_project.ProjectError
     catalog = settings_catalog
     engine = orca_engine
-    printer_switch = None
-    lan = None
     preflight = preflight
 
     def __init__(self, flavour):
@@ -53,18 +49,6 @@ class OrcaFamilyBackend(SlicerBackend):
             if Path(candidate).is_file():
                 return candidate
         return None
-
-    def slicer_running(self, slicer_exe):
-        exe_name = (Path(slicer_exe).name if slicer_exe
-                    else self.flavour.exe_names[0])
-        try:
-            out = subprocess.run(
-                ["tasklist", "/FI", f"IMAGENAME eq {exe_name}", "/NH"],
-                capture_output=True, text=True, timeout=10,
-                **noconsole.hidden()).stdout
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return exe_name.lower() in out.lower()
 
     def preset_lists(self, slicer_exe, printer_name):
         """Two naming conventions live in this family: Bambu's

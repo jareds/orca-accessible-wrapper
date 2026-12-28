@@ -12,63 +12,9 @@ is partly readable - that verdict is Edis's (manual Part 4f).
 SHORTCUTS = {
     "import": "Ctrl+I",
     "save_project_as": "Ctrl+Alt+S",
-    "slice": "Ctrl+R",
-    "send": "Ctrl+Shift+G",
 }
 
-# PrusaSlicer opens a sliced .bgcode/.gcode in its G-code VIEWER, a
-# separate program that can look but never send (Edis hit this dead
-# end on his first real Prusa run, 2026-09-07). So the slice report
-# hands PrusaSlicer the PROJECT to slice and send, and offers the
-# viewer only as "look".
-SLICED_OPENS_VIEWER = True
-
 EXE_EXAMPLE = "C:\\Program Files\\Prusa3D\\PrusaSlicer\\prusa-slicer.exe"
-
-
-def slice_and_send_html(name):
-    return (f"{name} opens with this project. Press <kbd>Ctrl+R</kbd> "
-            "to slice, then <kbd>Ctrl+G</kbd> to export the G-code to "
-            "a USB drive, or <kbd>Ctrl+Shift+G</kbd> to send it to the "
-            "Core One over PrusaLink if a physical printer is set up "
-            "there.")
-
-
-def send_sliced_html(name):
-    return (f"{name} can only open a sliced file in its G-code viewer, "
-            "which cannot send. So this opens the project itself: "
-            "press <kbd>Ctrl+R</kbd> to slice, then <kbd>Ctrl+Shift+G"
-            "</kbd> to send it to the Core One over PrusaLink (that "
-            f"needs a physical printer set up in {name}: Printer "
-            "Settings, the icon beside the printer list) or "
-            "<kbd>Ctrl+G</kbd> to export the G-code to a drive.")
-
-
-def handoff_sliced_html(name):
-    return (f"{name}'s viewer shows the sliced file but cannot send "
-            "it. To print, go back to the slice report: send straight "
-            "to the Core One over PrusaLink, or copy the file to a USB "
-            "drive.")
-
-
-def usb_copy_html(name):
-    return ("The Core One reads .bgcode files from a USB drive: plug "
-            "the drive into the printer, choose the file on its "
-            "screen, and start. The file is complete as it is.")
-
-
-def handoff_project_html(name):
-    return ("Press <kbd>Ctrl+R</kbd> to slice, then <kbd>Ctrl+G</kbd> "
-            "to export the G-code or <kbd>Ctrl+Shift+G</kbd> to send it "
-            "to the printer.")
-
-
-def second_window_html(name):
-    return (f"{name} was already open, so this may have opened the "
-            "project in that window or asked whether to replace the "
-            "current one. If two windows exist, close the older one "
-            "(<kbd>Alt+F4</kbd>) so an out-of-date version never gets "
-            "sliced by mistake.")
 
 
 def limits_body_html(name):

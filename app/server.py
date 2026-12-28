@@ -10,16 +10,13 @@ announce - is what keeps the whole app sturdy for screen readers.
 Routes:
   GET  /                    home (or setup on first run)
   GET/POST /setup           first-run setup / settings
-  GET  /start               explainer, POST /start launches the slicer
+  GET  /start               the new-job page: printer and model file
   POST /new-job             start building a project from a model file
                             (no GUI) in the background
   GET  /building            the build's progress page (JS polls
                             /api/build); opens the project when built
   GET  /api/build           build job status as JSON
   POST /building/cancel     stop the running build
-  GET  /waiting             watching the projects folder (JS polls)
-  GET  /api/watch           watcher status as JSON
-  GET  /open-found          open the project the watcher spotted
   GET  /files               open-a-project page
   POST /open                open a given project path
   GET/POST /project/<tab>   the editor: quality strength support adhesion
@@ -27,29 +24,14 @@ Routes:
   GET/POST /project/setting/<key>   one setting's edit page
   POST /project/discard     drop one staged change
   POST /project/save        write the file (backup + verify)
-  GET  /project/send        the slice-and-send page
-  POST /project/send        launch the slicer on the saved file (its
-                            Device page switched first when closed)
-  GET  /project/send-device the question when the slicer is open on
-                            another printer: close it, or open anyway
+  GET  /project/slice       the Slice page: warnings and Slice now
   POST /project/slice       start a headless slice of the saved file
   GET  /project/slicing     slicing progress page (JS polls /api/slice)
   GET  /api/slice           slice job status as JSON
   POST /project/slice-cancel   stop the running slice
   GET  /project/slice-report   the plain-language slice report
-  POST /project/send-sliced    open the sliced file in the slicer
-  POST /project/send-lan       upload to the printer over LAN and start
-  POST /project/copy-usb       copy the sliced file to a USB drive/folder
-  POST /project/show-sliced    File Explorer with the sliced file selected
-  GET  /handoff             after the launch
-  GET  /printer             what the printer reports (JS polls /api/printer)
-  GET  /printer/control     control the printer: preheat, filament, moves,
-                            calibration, settings, any G-code (2026-09-12)
-  POST /printer/control/<action>   one command as a job on the printer
-  POST /printer/connection  save the printer's address and password
-  GET  /printer/files       the USB drive's files
-  POST /printer/files/start|delete|upload
-  GET  /api/control         the running command's events as JSON
+  GET  /project/gcode       download one plate's G-code (?plate=N)
+  GET  /project/sliced-file download the file the engine wrote
   POST /project/close       close the project
   GET  /static/<file>       stylesheet and the one script
 """
@@ -58,10 +40,10 @@ import datetime
 import ipaddress
 import json
 import shutil
-import subprocess
 import tempfile
 import threading
 import urllib.parse
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -72,16 +54,13 @@ import step_mesh
 import wizard
 import diagnostics
 import filedialog
-import usbcopy
 import geometry
 import preview
-import printer_control
 import slicer_project
 import toolpath
 import viewport
 import webui
 from errors import ProjectError
-from watcher import FolderWatcher
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -92,12 +71,10 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost")
 # One user, one machine, one open project: module-level state is right.
 state = {
     "session": None,          # the open project session, or None
-    "watcher": FolderWatcher(),
     "lock": threading.Lock(), # serialises project mutations
     "slice_job": None,
     "build_job": None,        # the running/latest new-job BuildJob
     "preview": preview.PreviewCache(),        # the running/latest engine SliceJob
-    "control_job": None,      # the running/latest printer command job
 }
 
 
@@ -180,56 +157,6 @@ def backend_for(config):
     return backends.get_backend(config.get("slicer") or "bambu")
 
 
-def launch_slicer(config, file_path=None):
-    """Start the slicer, optionally with a project file to open."""
-    exe = config.get("slicer_exe")
-    if not exe or not Path(exe).is_file():
-        raise ProjectError(
-            "The slicer program was not found at the configured path. "
-            "Check it on the Settings page."
-        )
-    cmd = [exe] + ([str(file_path)] if file_path else [])
-    try:
-        subprocess.Popen(cmd, cwd=str(Path(exe).parent))
-    except OSError as e:
-        raise ProjectError(
-            f"The slicer program could not be started ({e}). Check the "
-            "slicer path on the Settings page, or start it by hand this "
-            "time."
-        )
-    diagnostics.log("Launched the slicer"
-                    + (f" with {Path(file_path).name}" if file_path
-                       else ""))
-
-
-def device_plan(config, machine):
-    """What a send must do about the slicer's Device-page printer.
-
-    A project file carries its own machine PRESET, so the slicer's
-    Prepare side follows the file - but Bambu Studio's Device page
-    (the printer the send window offers) is a separate, saved choice
-    that never follows a file. Seen 2026-09-23: a send for the H2C
-    while Studio was watching an X1 Carbon print left the X1 Carbon
-    in the send window.
-
-    Returns None when nothing is needed (no conf-file switch for this
-    slicer, no printer named, or the page already on it), else a dict:
-    "state" - "other" (the model's serial is known, so the switch can
-    be made while the slicer is closed) or "unknown" (no serial known,
-    only the user can move it); "printer" and "other" - model names.
-    """
-    switch = backend_for(config).printer_switch
-    if switch is None or not machine:
-        return None
-    serials = config.get("device_serials", {})
-    state = switch.device_state(machine, serials)
-    if state == "same":
-        return None
-    return {"state": state, "printer": switch.model_name(machine),
-            "other": switch.current_device(serials), "switch": switch,
-            "serials": serials}
-
-
 class Handler(BaseHTTPRequestHandler):
     server_version = "Orca-Accessible-Wrapper"
 
@@ -285,40 +212,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _path_parts(self):
         return urllib.parse.urlparse(self.path).path.strip("/").split("/")
-
-    def _printer_address(self, config, backend):
-        """The printer's LAN address: ?ip= on the request, else the
-        address the slicer itself recorded (Creality Print's
-        deviceInfo.json, PrusaSlicer's physical printer), else the
-        one remembered in config."""
-        if backend.lan is None:
-            return ""
-        return (self._query().get("ip", [""])[0].strip()
-                or getattr(backend.lan, "saved_device_address",
-                           lambda: "")()
-                or config.get("lan_printer_ips", {}).get(backend.id, ""))
-
-    @staticmethod
-    def _printer_key(config, backend):
-        """The printer's password (API key) for backends whose LAN
-        module NEEDS_KEY (PrusaLink): the one remembered in config,
-        else the one the slicer itself stored; "" for the rest."""
-        if backend.lan is None or not getattr(backend.lan, "NEEDS_KEY",
-                                              False):
-            return ""
-        keys = config.get("lan_printer_keys")
-        if isinstance(keys, dict) and keys.get(backend.id):
-            return str(keys[backend.id])
-        return getattr(backend.lan, "saved_api_key", lambda: "")()
-
-    @staticmethod
-    def _lan_kwargs(config, backend):
-        """The extra keyword arguments the LAN module's calls take:
-        the key for NEEDS_KEY modules, nothing for the others."""
-        if backend.lan is not None and getattr(backend.lan, "NEEDS_KEY",
-                                               False):
-            return {"key": Handler._printer_key(config, backend)}
-        return {}
 
     # ------------------------------------------- who is asking?
     #
@@ -482,10 +375,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == [""]:
             return self._send_html(webui.render_home(
                 config, self._recent_entries(config), msg=self._msg(),
-                slicer_name=slicer_display_name(config),
-                printer=backend_for(config).lan is not None,
-                control=getattr(backend_for(config).lan, "CAN_CONTROL",
-                                False)))
+                slicer_name=slicer_display_name(config)))
         if parts == ["tour"]:
             first = self._query().get("first", [""])[0] == "1"
             return self._send_html(webui.render_tour(
@@ -522,56 +412,12 @@ class Handler(BaseHTTPRequestHandler):
             if search:
                 matches = match_names(backend.profiles.list_presets(
                     config.get("slicer_exe"), "machine"), search)
-            current = (backend.printer_switch.current_printer()
-                       if backend.printer_switch else "")
             return self._send_html(webui.render_start(
                 slicer_display_name(config),
                 known(config, "known_printers"),
-                current,
                 matches=matches, search=search, msg=self._msg(),
                 texts=backend.texts,
                 model_file_available=backend.newjob is not None))
-
-        if parts == ["waiting"]:
-            return self._send_html(webui.render_waiting(
-                config.get("projects_dir", ""), msg=self._msg(),
-                texts=backend_for(config).texts))
-
-        if parts == ["api", "watch"]:
-            _watching, found = state["watcher"].status()
-            return self._send_json({
-                "found": bool(found),
-                "name": Path(found).name if found else None,
-            })
-
-        if parts == ["api", "printer"]:
-            # The monitoring poll behind /printer: the same read as the
-            # page, as JSON, with the phase the page reasons about.
-            # Errors come back as ok: false in plain words (HTTP 200),
-            # so the page can say them instead of dying quietly.
-            backend = backend_for(config)
-            ip = self._printer_address(config, backend)
-            if backend.lan is None or not ip:
-                return self._send_json({
-                    "ok": False,
-                    "error": "No printer address is known."})
-            try:
-                merged = backend.lan.read_status(
-                    ip, **self._lan_kwargs(config, backend))
-            except ProjectError as e:
-                return self._send_json({"ok": False, "error": str(e)})
-            phase = backend.lan.job_phase(merged)
-            lines = backend.lan.status_lines(merged)
-            extra = getattr(backend.lan, "control_lines", None)
-            if extra is not None:
-                lines = lines + extra(merged)
-            return self._send_json({
-                "ok": True,
-                "phase": phase,
-                "done": phase in backend.lan.DONE_PHASES,
-                "lines": lines,
-                "text": " ".join(lines),
-            })
 
         if parts in (["api", "toolpath"], ["api", "toolpath-facts"]):
             # The sliced preview's data (Phase V): the binary segment
@@ -643,19 +489,6 @@ class Handler(BaseHTTPRequestHandler):
                          else "/project/slice-report"),
             })
 
-        if parts == ["open-found"]:
-            _watching, found = state["watcher"].status()
-            if not found:
-                # The waiting page retries this address until navigation
-                # sticks, so a repeat arriving after the project already
-                # opened must land in the editor, not back on /waiting.
-                if state["session"]:
-                    return self._redirect("/project/quality")
-                return self._redirect("/waiting")
-            state["watcher"].stop()
-            diagnostics.log(f"The folder watcher found {Path(found).name}")
-            return self._open_project(found, config)
-
         if parts == ["files"]:
             return self._send_html(webui.render_files(
                 config.get("projects_dir", ""),
@@ -666,80 +499,10 @@ class Handler(BaseHTTPRequestHandler):
                 diagnostics.read_recent(),
                 str(diagnostics.log_path()), msg=self._msg()))
 
-        if parts == ["printer"]:
-            # Read-only: what the printer itself reports over LAN.
-            backend = backend_for(config)
-            if backend.lan is None:
-                return self._redirect("/", msg=(
-                    "Asking the printer directly is not available "
-                    f"for {slicer_display_name(config)}."))
-            ip = self._printer_address(config, backend)
-            if not ip:
-                return self._redirect("/", msg=(
-                    "No printer address is known yet. It is found "
-                    "by itself once the slicer has seen the printer "
-                    "on the network, or asked for on the slice "
-                    "report page."))
-            merged = backend.lan.read_status(
-                ip, **self._lan_kwargs(config, backend))
-            lines = backend.lan.status_lines(merged)
-            extra = getattr(backend.lan, "control_lines", None)
-            if extra is not None:
-                lines = lines + extra(merged)
-            return self._send_html(webui.render_printer_status(
-                lines, ip, msg=self._msg(),
-                live=backend.lan.job_phase(merged)
-                not in backend.lan.DONE_PHASES,
-                control=getattr(backend.lan, "CAN_CONTROL", False)))
-
-        if parts == ["printer", "control"]:
-            return self._get_printer_control(config)
-
-        if parts == ["printer", "files"]:
-            return self._get_printer_files(config)
-
-        if parts == ["api", "control"]:
-            job = state["control_job"]
-            if job is None:
-                return self._send_json({"ok": True, "running": False,
-                                        "done": False, "events": [],
-                                        "text": ""})
-            return self._send_json(job.snapshot())
-
         if parts == ["limits"]:
             return self._send_html(webui.render_limits_page(
                 slicer_display_name(config),
                 texts=backend_for(config).texts))
-
-        if parts == ["handoff"]:
-            session = self._need_session()
-            if session:
-                when = datetime.datetime.now().strftime("%H:%M")
-                query = self._query()
-                second = query.get("second", [""])[0] == "1"
-                sliced_name = None
-                if query.get("sliced", [""])[0] == "1":
-                    job = state["slice_job"]
-                    out = job.output_file() if job else None
-                    sliced_name = out.name if out else None
-                device = None
-                outcome = query.get("device", [""])[0]
-                switch = backend_for(config).printer_switch
-                if outcome in ("switched", "kept") and switch is not None:
-                    machine = session.settings.get("printer_settings_id",
-                                                   "")
-                    device = {
-                        "state": outcome,
-                        "printer": switch.model_name(machine),
-                        "other": ("" if outcome == "switched" else
-                                  switch.current_device(
-                                      config.get("device_serials", {}))),
-                    }
-                self._send_html(webui.render_handoff(
-                    session, slicer_display_name(config), when,
-                    second_window=second, sliced_name=sliced_name,
-                    texts=backend_for(config).texts, device=device))
-            return None
 
         if parts[0] == "project":
             return self._route_get_project(parts, config)
@@ -760,21 +523,6 @@ class Handler(BaseHTTPRequestHandler):
                 return_to = "/project/quality"
             return self._send_html(webui.render_unit_question(
                 session, key, return_to, msg=msg))
-
-        if len(parts) == 2 and parts[1] == "send-device":
-            sliced = self._query().get("sliced", [""])[0] == "1"
-            plan = device_plan(config,
-                               session.settings.get("printer_settings_id",
-                                                    ""))
-            if not plan:
-                return self._redirect(
-                    "/project/slice-report" if sliced else "/project/send",
-                    msg=f"{slicer_display_name(config)} is already on "
-                    "this project's printer - nothing to switch.")
-            return self._send_html(webui.render_send_device_question(
-                session, slicer_display_name(config), plan["printer"],
-                plan["other"], sliced=sliced, msg=msg,
-                texts=backend_for(config).texts))
 
         if len(parts) == 2 and parts[1] == "infill-question":
             return_to = self._query().get(
@@ -825,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_review(session, msg=msg))
         if tab == "backups":
             return self._send_html(webui.render_backups_tab(session, msg=msg))
-        if tab == "send":
+        if tab == "slice":
             backend = backend_for(config)
             # Pre-flight warnings are computed from the saved file
             # only once nothing is staged (the page refuses to
@@ -834,55 +582,30 @@ class Handler(BaseHTTPRequestHandler):
             warnings = None
             if backend.preflight is not None and not session.pending:
                 warnings = backend.preflight.warnings(session)
-            return self._send_html(webui.render_send(
+            return self._send_html(webui.render_slice(
                 session, slicer_display_name(config),
                 blocked_by_pending=bool(session.pending), msg=msg,
-                texts=backend.texts, warnings=warnings))
+                warnings=warnings))
         if tab == "preview":
             return self._preview_page(session, config, msg)
         if tab == "slicing":
             job = state["slice_job"]
             if job is None:
-                return self._redirect("/project/send")
+                return self._redirect("/project/slice")
             if job.status != "running":
                 return self._redirect("/project/slice-report", msg=msg)
             return self._send_html(webui.render_slicing(session, job))
         if tab == "slice-report":
             job = state["slice_job"]
             if job is None:
-                return self._redirect("/project/send")
+                return self._redirect("/project/slice")
             if job.status == "running":
                 return self._redirect("/project/slicing")
-            backend = backend_for(config)
-            lan = None
-            if backend.lan is not None:
-                # The slicer's own device list beats the saved value:
-                # it is refreshed by the slicer's discovery, so a
-                # printer with a new address heals itself - and the
-                # user never reads an IP off the printer's screen.
-                discovered = getattr(backend.lan,
-                                     "saved_device_address",
-                                     lambda: "")()
-                lan = {"ip": discovered
-                       or config.get("lan_printer_ips", {})
-                       .get(backend.id, "")}
-                if getattr(backend.lan, "NEEDS_KEY", False):
-                    lan.update({
-                        "needs_key": True,
-                        "key": self._printer_key(config, backend),
-                        "key_label": getattr(backend.lan, "KEY_LABEL",
-                                             "Password"),
-                        "key_help": getattr(backend.lan, "KEY_HELP", ""),
-                    })
-            produced = job.output_file() if job else None
-            if lan is not None and produced is not None:
-                warn = getattr(backend.lan, "send_warning", None)
-                if warn is not None:
-                    lan["warning"] = warn(produced)
             return self._send_html(webui.render_slice_report(
                 session, job, slicer_display_name(config), msg=msg,
-                texts=backend.texts, lan=lan,
-                drives=usbcopy.removable_drives()))
+                plates=self._sliced_plates(job)))
+        if tab in ("gcode", "sliced-file"):
+            return self._send_sliced(session, whole=tab == "sliced-file")
         self._redirect("/project/quality")
 
     # ----------------------------------------------------------- POST
@@ -950,43 +673,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/", msg=(
                 "Orca-Accessible-Wrapper is ready. Help and tour in the top "
                 "navigation brings the tour back any time."))
-        if parts[:1] == ["printer"] and len(parts) >= 2:
-            return self._post_printer(config, parts[1:], form, field)
-
-        if parts == ["start"]:
-            projects_dir = Path(config["projects_dir"])
-            projects_dir.mkdir(parents=True, exist_ok=True)
-            # Set Studio's printer BEFORE launching it, so the project
-            # saved from it inherits the right machine. Only possible
-            # while Studio is closed - it rewrites its conf on exit.
-            chosen = field("printer")
-            printer_msgs = []
-            serials = config.get("device_serials", {})
-            backend = backend_for(config)
-            switch = backend.printer_switch
-            if (chosen and switch
-                    and switch.pending_changes(chosen, serials)):
-                if backend.slicer_running(config.get("slicer_exe")):
-                    return self._redirect("/start", msg=(
-                        f"{slicer_display_name(config)} is already "
-                        "running, so the printer choice cannot be set. "
-                        "Close it (Alt+F4 in its window), then press "
-                        "OK here again."))
-                try:
-                    printer_msgs = switch.set_printer(
-                        chosen, config.get("slicer_exe"), serials)
-                    diagnostics.log("Studio printer switch: "
-                                    + " ".join(printer_msgs))
-                except switch.StudioConfError as e:
-                    diagnostics.log(f"Studio printer switch failed: {e}")
-                    return self._redirect("/start", msg=str(e))
-            if chosen:
-                learn(config, "known_printers", [chosen])
-            launch_slicer(config)
-            state["watcher"].arm(projects_dir)
-            return self._redirect("/waiting", msg=" ".join(printer_msgs)
-                                  if printer_msgs else None)
-
         if parts == ["open"]:
             return self._open_project(field("path"), config)
 
@@ -1089,19 +775,6 @@ class Handler(BaseHTTPRequestHandler):
                 return_to = "/project/review"
             return self._redirect(return_to, msg=" ".join(lines))
 
-        if parts[1] == "send":
-            if session.pending:
-                return self._redirect("/project/send")
-            if session.is_stale():
-                return self._redirect("/project/quality", msg=(
-                    "The project file changed on disk after Orca-Accessible-Wrapper "
-                    "read it - probably saved from "
-                    f"{slicer_display_name(config)}. Reload "
-                    "the file from disk (the warning on this page has "
-                    "the button) and check the settings before sending."))
-            return self._hand_to_slicer(session, config, session.path,
-                                        field, sliced=False)
-
         if parts[1] == "slice":
             return self._post_slice(session, config, field)
 
@@ -1113,45 +786,8 @@ class Handler(BaseHTTPRequestHandler):
                 diagnostics.log(f"Slice cancelled on {session.path.name}")
                 return self._redirect("/project/slice-report",
                                       msg="Slicing cancelled.")
-            return self._redirect("/project/send",
+            return self._redirect("/project/slice",
                                   msg="Nothing is being sliced right now.")
-
-        if parts[1] in ("send-lan", "copy-usb", "show-sliced"):
-            # A failed send or copy lands back on the report with the
-            # problem in words, not on the review page.
-            try:
-                if parts[1] == "send-lan":
-                    return self._post_send_lan(session, config, field)
-                if parts[1] == "copy-usb":
-                    return self._post_copy_usb(session, config, field)
-            except ProjectError as e:
-                diagnostics.log(f"Problem shown to the user: {e}")
-                return self._redirect("/project/slice-report",
-                                      msg=f"Problem: {e}")
-
-            job = state["slice_job"]
-            out = job.output_file() if job else None
-            if not out:
-                return self._redirect("/project/send", msg=(
-                    "There is no sliced file yet - slice first."))
-            try:
-                usbcopy.reveal(out)
-            except ProjectError as e:
-                return self._redirect("/project/slice-report",
-                                      msg=f"Problem: {e}")
-            return self._redirect("/project/slice-report", msg=(
-                f"Opened File Explorer with {out.name} selected - "
-                "Alt+Tab to it. Copy the file from there to wherever "
-                "the printer reads it from."))
-
-        if parts[1] == "send-sliced":
-            job = state["slice_job"]
-            out = job.output_file() if job else None
-            if not out:
-                return self._redirect("/project/send", msg=(
-                    "There is no sliced file yet - slice first."))
-            return self._hand_to_slicer(session, config, out, field,
-                                        sliced=True)
 
         if parts[1] == "close":
             job, extra = state["slice_job"], ""
@@ -1185,343 +821,6 @@ class Handler(BaseHTTPRequestHandler):
         self._redirect("/project/quality")
 
     # ----------------------------------------------- POST sub-handlers
-
-    # ------------------------------------------------ printer control
-    #
-    # The Prusa Accessible Control program's window as pages
-    # (2026-09-12). Every command is one POST that starts a command
-    # job (printer_control.CommandJob) and redirects back to the
-    # control page, which follows the job through /api/control.
-
-    def _control_parts(self, config):
-        """(backend, ip, key) for the control pages, or None after
-        redirecting home with the reason in words."""
-        backend = backend_for(config)
-        if backend.lan is None or not getattr(backend.lan, "CAN_CONTROL",
-                                              False):
-            self._redirect("/", msg=(
-                "Controlling the printer from here is not available "
-                f"for {slicer_display_name(config)} yet - it works for "
-                "PrusaSlicer's Core One over PrusaLink and Creality "
-                "Print's K series over the LAN."))
-            return None
-        ip = self._printer_address(config, backend)
-        key = self._printer_key(config, backend)
-        return backend, ip, key
-
-    def _get_printer_control(self, config):
-        found = self._control_parts(config)
-        if found is None:
-            return None
-        backend, ip, key = found
-        lan = backend.lan
-        lines, error = [], None
-        if not ip:
-            error = ("No printer address is known yet - type it under "
-                     "Connection below.")
-        else:
-            try:
-                merged = lan.read_status(
-                    ip, **self._lan_kwargs(config, backend))
-                lines = lan.status_lines(merged)
-                extra = getattr(lan, "control_lines", None)
-                if extra is not None:
-                    lines = lines + extra(merged)
-            except ProjectError as e:
-                error = str(e)
-        job = state["control_job"]
-        profile = printer_control.profile_for(lan)
-        cfs = None
-        if "cfs" in profile["features"] and ip and not error:
-            try:
-                cfs = lan.cfs_info(ip)
-            except ProjectError:
-                cfs = None
-        return self._send_html(webui.render_printer_control(
-            ip, bool(key), getattr(lan, "NEEDS_KEY", False), lines, error,
-            job.snapshot() if job else None,
-            profile["presets"], profile["snippets"], profile["limits"],
-            msg=self._msg(),
-            key_label=getattr(lan, "KEY_LABEL", "Password"),
-            key_help=getattr(lan, "KEY_HELP", ""),
-            features=profile["features"], mode=profile["mode"], cfs=cfs,
-            printer_name=("the printer" if profile["mode"] == "job"
-                          else "the K-series printer")))
-
-    def _get_printer_files(self, config):
-        found = self._control_parts(config)
-        if found is None:
-            return None
-        backend, ip, _key = found
-        if not ip:
-            return self._redirect("/printer/control", msg=(
-                "No printer address is known yet - type it under "
-                "Connection first."))
-        path = self._query().get("path", [""])[0].strip("/")
-        if ".." in path.split("/"):
-            return self._redirect("/printer/files",
-                                  msg="Problem: that is not a folder on "
-                                      "the printer.")
-        try:
-            entries = backend.lan.list_files(
-                ip, path, **self._lan_kwargs(config, backend))
-        except ProjectError as e:
-            return self._redirect("/printer/control",
-                                  msg=f"Problem: {e}")
-        return self._send_html(webui.render_printer_files(
-            ip, path, entries, msg=self._msg()))
-
-    def _post_printer(self, config, parts, form, field):
-        """POST /printer/... - connection, control/<action>, files/<verb>.
-        Problems come back to the control page in words, never to
-        the home page."""
-        found = self._control_parts(config)
-        if found is None:
-            return None
-        backend, ip, key = found
-        back = "/printer/control"
-        try:
-            if parts == ["connection"]:
-                return self._post_printer_connection(config, backend,
-                                                     field)
-            if not ip:
-                return self._redirect(back, msg=(
-                    "Nothing was sent - no printer address is known "
-                    "yet. Type it under Connection first."))
-            if len(parts) == 2 and parts[0] == "control":
-                return self._post_printer_action(config, backend, ip, key,
-                                                 parts[1], field)
-            if len(parts) == 2 and parts[0] == "files":
-                back = "/printer/files"
-                folder = field("folder").strip("/")
-                if folder:
-                    back += "?path=" + urllib.parse.quote(folder)
-                return self._post_printer_file(config, backend, ip, key,
-                                               parts[1], field, back)
-        except ProjectError as e:
-            diagnostics.log(f"Printer control problem: {e}")
-            return self._redirect(back, msg=f"Problem: {e}")
-        return self._redirect(back, msg="Problem: Orca-Accessible-Wrapper knows no "
-                                        "such printer action.")
-
-    def _post_printer_connection(self, config, backend, field):
-        lan = backend.lan
-        ip = field("ip").strip()
-        if not ip:
-            return self._redirect("/printer/control", msg=(
-                "Type the printer's address first."))
-        needs_key = getattr(lan, "NEEDS_KEY", False)
-        key = field("key").strip() if needs_key else ""
-        if needs_key and not key:
-            key = self._printer_key(config, backend)
-        if needs_key and not key:
-            return self._redirect("/printer/control", msg=(
-                "Type the printer's "
-                + getattr(lan, "KEY_LABEL", "password") + " too. "
-                + getattr(lan, "KEY_HELP", "")))
-        return self._redirect("/printer/control", msg=(
-            self._save_printer_connection(config, backend, ip, key)))
-
-    def _save_printer_connection(self, config, backend, ip, key):
-        """Ask the printer at ip (with key where the LAN module needs
-        one), and remember the address - and the password - once it
-        answered. Returns the spoken result; raises ProjectError when
-        the printer did not answer."""
-        lan = backend.lan
-        needs_key = getattr(lan, "NEEDS_KEY", False)
-        kwargs = {"key": key} if needs_key else {}
-        info = lan.check_printer(ip, **kwargs)
-        remembered = self._address_to_remember(lan, ip, kwargs)
-        ips = config.get("lan_printer_ips")
-        if not isinstance(ips, dict):
-            ips = {}
-        ips[backend.id] = remembered
-        config["lan_printer_ips"] = ips
-        if needs_key:
-            keys = config.get("lan_printer_keys")
-            if not isinstance(keys, dict):
-                keys = {}
-            keys[backend.id] = key
-            config["lan_printer_keys"] = keys
-        config_store.save(config)
-        words = "The printer answered"
-        if isinstance(info, dict):
-            name = info.get("printer") or info.get("hostname")
-            firmware = info.get("firmware") or info.get("version")
-            if name:
-                words += f": {name}"
-            if firmware:
-                words += f", firmware {firmware}"
-        diagnostics.log(f"Printer connection saved for {remembered}")
-        if remembered != ip:
-            words += (". It is remembered by its own name, "
-                      f"{remembered}, which follows the printer when "
-                      "your router hands it a new address"
-                      + ("; the password is remembered too." if needs_key
-                         else "."))
-        else:
-            words += (". The address"
-                      + (" and password are" if needs_key else " is")
-                      + " remembered.")
-        return words
-
-    @staticmethod
-    def _address_to_remember(lan, ip, kwargs):
-        """The address to keep for a printer that just answered at
-        ip: the LAN module's stable_address (PrusaLink: the printer's
-        own name when it resolves), else ip itself."""
-        stable = getattr(lan, "stable_address", None)
-        if stable is None:
-            return ip
-        return stable(ip, **kwargs) or ip
-
-    def _post_printer_action(self, config, backend, ip, key, action,
-                             field):
-        lan = backend.lan
-        kwargs = self._lan_kwargs(config, backend)
-        direct = getattr(lan, "CONTROL_MODE", "job") == "direct"
-        if action in ("pause", "resume", "stop"):
-            if action == "stop" and field("confirm") != "yes":
-                raise ProjectError(
-                    "Nothing was stopped. Tick the confirmation next to "
-                    "the Stop button first.")
-            merged = lan.read_status(ip, **kwargs)
-            if direct:
-                phase = lan.job_phase(merged)
-                wanted = {"pause": ("printing",), "resume": ("paused",),
-                          "stop": ("printing", "paused", "busy")}[action]
-                if phase not in wanted:
-                    raise ProjectError(
-                        f"The printer has no running print to {action}. "
-                        + lan.status_lines(merged)[0])
-                getattr(lan, action + "_print")(ip)
-                diagnostics.log(f"Printer asked to {action} its print")
-                done = {"pause": "paused", "resume": "resumed",
-                        "stop": "stopped"}[action]
-                return self._redirect("/printer/control", msg=(
-                    f"Asked the printer to {action}; it should now be "
-                    f"{done}. The printer's own report is below."))
-            job_id = merged.get("job_id")
-            phase = lan.job_phase(merged)
-            wanted = {"pause": ("printing",), "resume": ("paused",),
-                      "stop": ("printing", "paused", "attention",
-                               "busy")}[action]
-            if job_id is None or phase not in wanted:
-                raise ProjectError(
-                    f"The printer has no running print to {action}. "
-                    + lan.status_lines(merged)[0])
-            getattr(lan, action + "_job")(ip, job_id, **kwargs)
-            diagnostics.log(f"Printer job {job_id} asked to {action}")
-            done = {"pause": "paused", "resume": "resumed",
-                    "stop": "stopped"}[action]
-            return self._redirect("/printer/control", msg=(
-                f"The print was {done}. The printer's own report is "
-                "below."))
-        # The head position read just before the command is what
-        # motion_guard checks every move against (the 2026-09-15
-        # plate damage: a jog below the plate, then a home that
-        # dragged the nozzle). No position: moves toward the plate,
-        # sideways moves and homes are refused in words.
-        position, phase = None, None
-        try:
-            merged = lan.read_status(ip, **kwargs)
-            position = lan.position(merged)
-            phase = lan.job_phase(merged)
-        except ProjectError:
-            pass
-        clear = field("clear") == "yes"
-        if direct:
-            name, steps = printer_control.build_direct_action(
-                action, field, lan, position=position, phase=phase,
-                clear=clear)
-            state["control_job"] = printer_control.start_direct_job(
-                state["control_job"], lan, ip, name, steps)
-        else:
-            name, lines = printer_control.build_action(
-                action, field, position=position, clear=clear)
-            state["control_job"] = printer_control.start_job(
-                state["control_job"], lan, ip, key, name, lines)
-        return self._redirect("/printer/control", msg=(
-            f"Sent: {name}. The page follows it under The command and "
-            "says when it is done."))
-
-    @staticmethod
-    def _printer_file_start_check(lan, ip, kwargs, field):
-        """Refuse a start from the files page in words, as a send does:
-        without the hands-on plate-empty tick, or when the printer
-        would ignore the start or must not be interrupted
-        (pre_send_problem). Raises ProjectError; returns nothing."""
-        if field("plate_empty") != "yes":
-            raise ProjectError(
-                "Nothing was started. First check with your hands "
-                "that the build plate is empty, then tick the "
-                "confirmation - a leftover print on the plate can "
-                "wreck the printer.")
-        pre = getattr(lan, "pre_send_problem", None)
-        problem = pre(ip, **kwargs) if pre is not None else None
-        if problem:
-            raise ProjectError(problem)
-
-    def _post_printer_file(self, config, backend, ip, key, verb, field,
-                           back):
-        lan = backend.lan
-        kwargs = self._lan_kwargs(config, backend)
-        path = field("path").strip("/")
-        if verb in ("start", "delete"):
-            if not path or ".." in path.split("/"):
-                raise ProjectError("Choose a file on the printer first.")
-        if verb == "start":
-            self._printer_file_start_check(lan, ip, kwargs, field)
-            lan.start_print(ip, path, **kwargs)
-            diagnostics.log(f"Printer asked to print {path}")
-            return self._redirect("/printer", msg=(
-                f"Asked the printer to print {path}. The lines below "
-                "are the printer's own report."))
-        if verb == "delete":
-            if field("confirm") != "yes":
-                raise ProjectError(
-                    "Nothing was deleted. Tick the confirmation next to "
-                    "the Delete button first.")
-            lan.delete_file(ip, path, **kwargs)
-            diagnostics.log(f"Deleted {path} from the printer")
-            return self._redirect(back, msg=f"Deleted {path} from the "
-                                            "printer.")
-        if verb == "upload":
-            start = field("start") == "yes"
-            if start:
-                # The same hands-on check as every other start, asked
-                # before the upload (found 2026-12-09: upload-and-start
-                # skipped it).
-                self._printer_file_start_check(lan, ip, kwargs, field)
-            source = Path(field("file").strip().strip('"'))
-            if not field("file").strip():
-                raise ProjectError("Type the path of the file to upload "
-                                   "first.")
-            if not source.is_file():
-                raise ProjectError(f"There is no file at {source}.")
-            if source.suffix.lower() not in (".gcode", ".bgcode"):
-                raise ProjectError(
-                    "Only .gcode and .bgcode files can be printed - "
-                    f"{source.name} is neither.")
-            folder = field("folder").strip("/")
-            name = lan.safe_gcode_name(source.stem, source)
-            target = f"{folder}/{name}" if folder else name
-            try:
-                data = source.read_bytes()
-            except OSError as e:
-                raise ProjectError(f"The file could not be read: {e}")
-            lan.upload_gcode(ip, target, data, **kwargs)
-            diagnostics.log(f"Uploaded {source} to the printer as "
-                            f"{target}")
-            if start:
-                lan.start_print(ip, target, **kwargs)
-                return self._redirect("/printer", msg=(
-                    f"Uploaded {name} and asked the printer to print "
-                    "it."))
-            return self._redirect(back, msg=(
-                f"Uploaded {name} ({len(data) // 1024} KB) to the "
-                "printer."))
-        raise ProjectError("Orca-Accessible-Wrapper knows no such file action.")
 
     def _post_setup(self, config, field):
         problems, exe_note = self._apply_setup(config, field)
@@ -1635,8 +934,6 @@ class Handler(BaseHTTPRequestHandler):
         text = ""
         if step == "install":
             text = wizard.install_html(config[wizard.CONFIG_KEY])
-        elif step == "printer-network":
-            text = wizard.PRUSA_NETWORK_HTML
         elif kind == "folders":
             detected = backend.detect_exe()
             values.update(
@@ -1645,8 +942,6 @@ class Handler(BaseHTTPRequestHandler):
                                                 backend.detect_exe),
                 detected=detected or "",
                 example=getattr(backend.texts, "EXE_EXAMPLE", ""))
-        elif kind == "network":
-            values.update(self._wizard_network_values(config, backend))
         elif kind == "project":
             text = wizard.project_html(
                 slicer, projects_dir, backend.texts,
@@ -1659,31 +954,6 @@ class Handler(BaseHTTPRequestHandler):
             name, number, len(steps), wizard.title(step, slicer), kind,
             text_html=text, values=values, configured=configured,
             msg=self._msg()))
-
-    @staticmethod
-    def _wizard_network_values(config, backend):
-        """The network step's fields, filled in from what is already
-        known: the address the slicer recorded, else the remembered
-        one; for PrusaLink the password likewise."""
-        lan = backend.lan
-        from_slicer = getattr(lan, "saved_device_address", lambda: "")()
-        remembered = config.get("lan_printer_ips", {}).get(backend.id, "")
-        values = {"ip": from_slicer or remembered,
-                  "needs_key": getattr(lan, "NEEDS_KEY", False),
-                  "key_label": getattr(lan, "KEY_LABEL", "Password"),
-                  "key_help": getattr(lan, "KEY_HELP", "")}
-        if from_slicer:
-            values["found_note"] = (
-                f"Orca-Accessible-Wrapper found the address in "
-                f"{backend.display_name}'s own records and filled it "
-                "in. Press Test to make sure the printer answers there.")
-        if values["needs_key"]:
-            keys = config.get("lan_printer_keys")
-            values["key"] = ((keys.get(backend.id) if isinstance(keys, dict)
-                              else "")
-                             or getattr(lan, "saved_api_key",
-                                        lambda: "")())
-        return values
 
     @staticmethod
     def _wizard_checks(config, backend, printer_name, tested):
@@ -1709,17 +979,6 @@ class Handler(BaseHTTPRequestHandler):
             lines.append(f"The projects folder is {folder}. It has no "
                          "project yet - save one from "
                          f"{backend.display_name} before the first job.")
-        if backend.lan is not None:
-            address = (config.get("lan_printer_ips", {}).get(backend.id)
-                       or getattr(backend.lan, "saved_device_address",
-                                  lambda: "")())
-            lines.append(f"The printer's address is {address}."
-                         if address else
-                         "The printer's address is not known yet - "
-                         "Orca-Accessible-Wrapper asks for it at the first send.")
-        else:
-            lines.append(f"Prints are sent through {backend.display_name}'s "
-                         "own send window; Orca-Accessible-Wrapper tells you the keys.")
         lines.append(f"The {printer_name} "
                      + ("has been tested with Orca-Accessible-Wrapper." if tested else
                         "has not been tested with Orca-Accessible-Wrapper yet."))
@@ -1751,36 +1010,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect(here, msg=" ".join(problems))
             return self._redirect(after, msg=(
                 "Saved." + (f" {exe_note}" if exe_note else "")))
-        if action == "network":
-            ip = field("ip")
-            key = field("key")
-            if not ip:
-                return self._redirect(here, msg=(
-                    "Type the printer's address first, or skip this "
-                    "step."))
-            if getattr(backend.lan, "NEEDS_KEY", False) and not key:
-                return self._redirect(here, msg=(
-                    "Type the printer's "
-                    + getattr(backend.lan, "KEY_LABEL", "password")
-                    + " too."))
-            try:
-                words = self._save_printer_connection(config, backend,
-                                                      ip, key)
-            except ProjectError as e:
-                diagnostics.log(f"Wizard printer check failed: {e}")
-                return self._redirect(here, msg=(
-                    f"The printer did not answer: {e} Nothing was "
-                    "saved. Check the address and try again, or skip "
-                    "this step."))
-            return self._redirect(after, msg=words)
-        if action == "launch":
-            try:
-                launch_slicer(config)
-            except ProjectError as e:
-                return self._redirect(here, msg=str(e))
-            return self._redirect(here, msg=(
-                f"{backend.display_name} is starting. It can take a "
-                "while to appear - check with Alt+Tab."))
         if action == "check":
             count = len(wizard.saved_projects(
                 config.get("projects_dir", ""), limit=None))
@@ -1907,10 +1136,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/start", msg=(
                 f"No project saved for {printer} exists yet, and "
                 "Orca-Accessible-Wrapper builds new projects on the settings of an "
-                f"existing one. Use the {slicer_display_name(config)} "
-                "way further down "
-                "this page once - every job for this printer after "
-                "that starts right here."))
+                "existing one. Save one project for this printer from "
+                f"{slicer_display_name(config)} into the projects "
+                "folder - every job for this printer after that starts "
+                "right here."))
 
         running = state["build_job"]
         if running and running.status == "running":
@@ -2820,170 +2049,64 @@ class Handler(BaseHTTPRequestHandler):
         return self._redirect(
             target, msg=f"Discarded: {change['label']}. {where}")
 
-    def _hand_to_slicer(self, session, config, file_path, field, sliced):
-        """Open file_path in the slicer, its Device page first pointed
-        at the project's printer when that is possible.
-
-        The switch edits the slicer's conf file, which only takes while
-        the slicer is closed (it writes the file back on exit). Slicer
-        open and the Device page on another printer: the question page
-        asks to close it first, or to go on and pick the printer in the
-        send window (form field device=keep). device=switch is the
-        question's first button - checked again here, so a slicer
-        still running sends the question back with a status line.
-
-        A send while the slicer is already open opens a SECOND window
-        with the fresh file; the old one keeps showing the stale
-        version (observed with real Studio, 2026-08-31). The handoff
-        page warns about it when told.
-        """
-        machine = session.settings.get("printer_settings_id", "")
-        backend = backend_for(config)
-        exe = config.get("slicer_exe")
-        already = backend.slicer_running(exe)
-        question = "/project/send-device" + ("?sliced=1" if sliced else "")
-        outcome = ""
-        plan = device_plan(config, machine)
-        if plan and plan["state"] == "other":
-            if already and field("device") != "keep":
-                if field("device") == "switch":
-                    return self._redirect(question, msg=(
-                        f"{slicer_display_name(config)} is still "
-                        "running - close its window (Alt+F4 in it), "
-                        "then press the first button again."))
-                return self._redirect(question)
-            if already:
-                outcome = "kept"
-            else:
-                try:
-                    msgs = plan["switch"].set_printer(
-                        machine, exe, plan["serials"])
-                    diagnostics.log("Studio printer switch before the "
-                                    "send: " + " ".join(msgs))
-                    outcome = "switched"
-                except plan["switch"].StudioConfError as e:
-                    diagnostics.log(f"Studio printer switch before the "
-                                    f"send failed: {e}")
-                    outcome = "kept"
-        elif plan:
-            outcome = "kept"  # no serial known: only the user can move it
-            diagnostics.log(f"No device serial known for "
-                            f"{plan['printer']}; the send window may "
-                            "name another printer")
-        launch_slicer(config, file_path)
-        query = [q for q, on in (("sliced=1", sliced),
-                                 ("second=1", already),
-                                 (f"device={outcome}", outcome)) if on]
-        return self._redirect("/handoff"
-                              + ("?" + "&".join(query) if query else ""))
-
-    def _post_send_lan(self, session, config, field):
-        """Upload the sliced job to the printer itself and start it.
-
-        The no-slicer-window send (K-series LAN). Runs only from the
-        user's button press, and only with the plate-empty
-        confirmation ticked - the same safety check the slicer's own
-        dialog makes, in a form a screen reader can actually read.
-        """
-        backend = backend_for(config)
-        if backend.lan is None:
-            return self._redirect("/project/send", msg=(
-                "Sending straight to the printer is not available "
-                f"for {slicer_display_name(config)}."))
-        job = state["slice_job"]
-        out = job.output_file() if job else None
+    @staticmethod
+    def _sliced_plates(job):
+        """The plate numbers with G-code in a finished job's file."""
+        out = job.output_file() if job.status == "done" else None
         if not out:
-            return self._redirect("/project/send", msg=(
-                "There is no sliced file yet - slice first."))
-        ip = field("ip").strip()
-        if not ip:
-            return self._redirect("/project/slice-report", msg=(
-                "Type the printer's IP address first - it is shown "
-                "in the printer's own network settings."))
-        needs_key = getattr(backend.lan, "NEEDS_KEY", False)
-        key = field("key").strip() if needs_key else ""
-        if needs_key and not key:
-            return self._redirect("/project/slice-report", msg=(
-                "Type the printer's "
-                + getattr(backend.lan, "KEY_LABEL", "password")
-                + " first. " + getattr(backend.lan, "KEY_HELP", "")))
-        if field("plate_empty") != "yes":
-            return self._redirect("/project/slice-report", msg=(
-                "Nothing was sent. First check with your hands that "
-                "the build plate is empty, then tick the "
-                "confirmation - a leftover print on the plate can "
-                "wreck the printer."))
-        kwargs = {"key": key} if needs_key else {}
-        # A cheap hello before a large upload: a wrong address or
-        # password is heard about in a second, not after the upload.
-        check = getattr(backend.lan, "check_printer", None)
-        if check is not None:
-            check(ip, **kwargs)
-        remembered = self._address_to_remember(backend.lan, ip, kwargs)
-        # A printer that would ignore the start (still showing its
-        # finished print) or must not be interrupted: say so before
-        # a large upload, with what to do at the printer.
-        pre = getattr(backend.lan, "pre_send_problem", None)
-        problem = pre(ip, **kwargs) if pre is not None else None
-        if problem:
-            diagnostics.log(f"LAN send refused before upload: {problem}")
-            return self._redirect("/project/slice-report", msg=problem)
-        name = backend.lan.safe_gcode_name(session.path.stem, out)
-        _entry, data = backend.lan.extract_gcode(out)
-        backend.lan.upload_gcode(ip, name, data, **kwargs)
-        changed = False
-        ips = config.get("lan_printer_ips")
-        if not isinstance(ips, dict):
-            ips = {}
-        if ips.get(backend.id) != remembered:
-            ips[backend.id] = remembered
-            config["lan_printer_ips"] = ips
-            changed = True
-        if needs_key:
-            keys = config.get("lan_printer_keys")
-            if not isinstance(keys, dict):
-                keys = {}
-            if keys.get(backend.id) != key:
-                keys[backend.id] = key
-                config["lan_printer_keys"] = keys
-                changed = True
-        if changed:
-            config_store.save(config)
-        # The upload is on the printer's storage even if the start is
-        # refused (busy printer) - the config is saved first so a
-        # retry needs no retyping.
-        backend.lan.start_print(ip, name, **kwargs)
-        diagnostics.log(
-            f"LAN send: uploaded {name} ({len(data) // 1024} KB) to "
-            f"{ip} and asked it to start")
-        return self._redirect("/printer", msg=(
-            f"Uploaded {name} to the printer and asked it to start. "
-            "The lines below are the printer's own report - check "
-            "again any time."))
+            return []
+        try:
+            return toolpath.plates_in_output(out)
+        except (OSError, zipfile.BadZipFile):
+            return []
 
-    def _post_copy_usb(self, session, config, field):
-        """Copy the printable file to a USB drive (or any folder the
-        user names) - the path everyone can walk without a slicer:
-        the printer reads the drive itself."""
-        backend = backend_for(config)
+    def _send_sliced(self, session, whole=False):
+        """The finished slice as a download: one plate's plain G-code,
+        or (whole) the file exactly as the engine wrote it. Streamed -
+        G-code runs to hundreds of megabytes."""
         job = state["slice_job"]
-        out = job.output_file() if job else None
+        out = (job.output_file()
+               if job is not None and job.status == "done" else None)
         if not out:
-            return self._redirect("/project/send", msg=(
+            return self._redirect("/project/slice", msg=(
                 "There is no sliced file yet - slice first."))
-        target = field("drive").strip() or field("folder").strip()
-        if not target:
+        stem = session.path.name
+        if stem.lower().endswith(".3mf"):
+            stem = stem[:-len(".3mf")]
+        if job.plate:
+            stem += f"-plate-{job.plate}"
+        if whole or out.suffix.lower() != ".3mf":
+            ending = (".gcode.3mf" if out.suffix.lower() == ".3mf"
+                      else out.suffix)
+            with open(out, "rb") as source:
+                return self._send_download(source, out.stat().st_size,
+                                           stem + ending)
+        plates = self._sliced_plates(job)
+        plate = self._query().get("plate", plates[:1])[0] if plates else ""
+        if plate not in plates:
             return self._redirect("/project/slice-report", msg=(
-                "Choose a drive from the list, or type a folder to "
-                "copy to. Nothing was copied."))
-        extract = (backend.lan.extract_gcode
-                   if getattr(backend, "usb_wants_plain_gcode", False)
-                   and backend.lan is not None else None)
-        copied = usbcopy.copy_to(out, target, extract=extract)
-        diagnostics.log(f"Copied {copied.name} to {copied.parent}")
-        return self._redirect("/project/slice-report", msg=(
-            f"Copied {copied.name} to {copied.parent}. "
-            + usbcopy.after_copy_note(target)))
+                "The sliced file holds no G-code for that plate."))
+        if len(plates) > 1:
+            stem += f"-plate-{plate}"
+        with zipfile.ZipFile(out) as z:
+            member = z.getinfo(f"Metadata/plate_{plate}.gcode")
+            with z.open(member) as source:
+                return self._send_download(source, member.file_size,
+                                           stem + ".gcode")
+
+    def _send_download(self, source, size, name):
+        """A file for the browser to save under the given name."""
+        plain = "".join(c if c.isascii() and c.isprintable()
+                        and c not in '"\\' else "_" for c in name)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition",
+                         f'attachment; filename="{plain}"; filename*='
+                         f"UTF-8''{urllib.parse.quote(name, safe='')}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        shutil.copyfileobj(source, self.wfile, 1024 * 1024)
 
     def _preview_target(self):
         """(sliced file, plates in it, chosen plate) for the newest
@@ -3021,7 +2144,7 @@ class Handler(BaseHTTPRequestHandler):
         itself until it is ready."""
         target = self._preview_target()
         if target is None:
-            return self._redirect("/project/send", msg=(
+            return self._redirect("/project/slice", msg=(
                 "Slice the project first - the preview reads the "
                 "sliced file."))
         out, plates, plate = target
@@ -3040,7 +2163,7 @@ class Handler(BaseHTTPRequestHandler):
         uncertain.
         """
         if session.pending:
-            return self._redirect("/project/send")
+            return self._redirect("/project/slice")
         if session.is_stale():
             return self._redirect("/project/quality", msg=(
                 "The project file changed on disk after Orca-Accessible-Wrapper "
@@ -3083,8 +2206,7 @@ class Handler(BaseHTTPRequestHandler):
                     f"after {e} s: {problem}")
 
         # One plate of several: the engine slices a copy holding that
-        # plate alone, so the printable file has no other plate for
-        # the slicer's send window (or a USB print) to land on.
+        # plate alone, so the printable file holds no other plate.
         single = {}
         if (plate != "0" and session.supports_plates
                 and len(session.plates()) > 1):

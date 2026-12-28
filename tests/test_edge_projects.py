@@ -42,7 +42,7 @@ def render_everything(session):
     pages["all-search"] = webui.render_all_tab(session, "wall")
     pages["review"] = webui.render_review(session)
     pages["backups"] = webui.render_backups_tab(session)
-    pages["send"] = webui.render_send(session, "Bambu Studio",
+    pages["slice"] = webui.render_slice(session, "Bambu Studio",
                                       bool(session.pending))
     for o in session.objects():
         pages[f"object-{o['id']}"] = webui.render_object_page(

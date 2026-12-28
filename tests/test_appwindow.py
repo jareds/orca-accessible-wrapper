@@ -13,8 +13,11 @@ runs headless for the packaged-program tests.
 
 import http.client
 import socket
+import sys
 import threading
+import types
 import unittest
+from unittest import mock
 
 import support  # noqa: F401  (sandboxes APPDATA before app imports)
 import appwindow
@@ -204,6 +207,16 @@ class TestAppWindow(unittest.TestCase):
             for gone in ("accessible3d.io", "buymeacoffee",
                          "Accessible3D-Edis"):
                 self.assertNotIn(gone, text, path.name)
+
+    def test_the_window_lets_the_gcode_be_downloaded(self):
+        seen = {}
+        fake = types.SimpleNamespace(
+            settings={"ALLOW_DOWNLOADS": False},
+            create_window=lambda *a, **k: None,
+            start=lambda **k: seen.update(fake.settings))
+        with mock.patch.dict(sys.modules, webview=fake):
+            appwindow.open_window("http://127.0.0.1:1/")
+        self.assertTrue(seen["ALLOW_DOWNLOADS"])
 
     # helpers ------------------------------------------------------
     def _no_fallback(self, url, reason):

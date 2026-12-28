@@ -265,9 +265,7 @@ class ProjectSession:
                 + (f"plate {empty[0]} has" if len(empty) == 1 else
                    "plates " + ", ".join(empty) + " have")
                 + " nothing on " + ("it" if len(empty) == 1 else "them")
-                + ". Remove the empty plates on the Placement tab "
-                "before sending, or the slicer's send can land on an "
-                "empty plate.")
+                + ". The Placement tab can remove empty plates.")
 
         # The Filaments tab writes whole per-filament blocks; a list
         # whose length does not divide among the filaments would be
@@ -2898,9 +2896,7 @@ class ProjectSession:
     def empty_plates(self):
         """Ids of the plates with nothing on them (never the only one).
 
-        A plate without objects gives Bambu Studio nothing to slice,
-        and when it is the plate Studio shows first, its Slice and Send
-        keys act on that empty plate and the job cannot be sent
+        A plate without objects gives the slicer nothing to slice
         (reported by a user, 2026-11: an image's watermark had landed
         on a plate of its own and was then removed)."""
         if not self.supports_plates:
@@ -3467,9 +3463,7 @@ def one_plate_copy(project_path, plate_id, target_path):
     The objects of every other plate are removed, the plates left empty
     by that are removed (remove_empty_plates), so the chosen plate
     becomes plate 1 at the grid's origin. Slicing this copy gives a
-    printable file with that plate alone: when it is opened in Bambu
-    Studio to send, there is no other plate its Slice and Send keys
-    could land on (a user's empty plate stopped her send, 2026-11).
+    printable file with that plate alone.
     The project itself is never touched. Returns target_path.
     """
     import newjob  # imports this module - fetched at call time

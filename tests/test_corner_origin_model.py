@@ -153,7 +153,6 @@ class PlacementFormTests(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
         server.state["session"] = None
-        server.state["watcher"].stop()
         config_store.CONFIG_PATH = cls.old_config_path
         if cls.old_appdata is None:
             os.environ.pop("APPDATA", None)

@@ -7,21 +7,14 @@ assembled from the CLI's own presets sliced headless. The first
 backend outside the Orca family: its own format (prusa_format,
 prusa_project), its own catalog (prusa_catalog), its own preset
 library reader (prusa_profiles), engine driver (prusa_engine) and
-project builder (prusa_newjob). No conf-file printer switching
-(printer_switch None): the project carries the printer, and the
-Start page's printer choice feeds the project builder. The LAN send
-(prusalink, added 2026-09-07) talks to the Core One over PrusaLink
-with the password from the printer's screen, remembered in config.
-
+project builder (prusa_newjob).
 The Prusa printer Orca-Accessible-Wrapper is tested on is the Core One.
 Preset lists follow what is installed in PrusaSlicer, so the Core
 One is what appears.
 """
 
-import subprocess
 from pathlib import Path
 
-import noconsole
 import prusa_catalog
 import prusa_compat
 import prusa_engine
@@ -29,7 +22,6 @@ import prusa_newjob
 import prusa_profiles
 import preflight
 import prusa_project
-import prusalink
 
 from backends import prusa_texts
 from backends.base import SlicerBackend
@@ -96,8 +88,6 @@ class PrusaBackend(SlicerBackend):
     engine = prusa_engine
     newjob = prusa_newjob
     compat = prusa_compat
-    printer_switch = None
-    lan = prusalink   # direct Core One send and status over PrusaLink
     preflight = _PrusaPreflight
     texts = prusa_texts
 
@@ -109,18 +99,6 @@ class PrusaBackend(SlicerBackend):
             if Path(candidate).is_file():
                 return candidate
         return None
-
-    def slicer_running(self, slicer_exe):
-        exe_name = (Path(slicer_exe).name if slicer_exe
-                    else "prusa-slicer.exe")
-        try:
-            out = subprocess.run(
-                ["tasklist", "/FI", f"IMAGENAME eq {exe_name}", "/NH"],
-                capture_output=True, text=True, timeout=10,
-                **noconsole.hidden()).stdout
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return exe_name.lower() in out.lower()
 
     def preset_lists(self, slicer_exe, printer_name):
         """Print and filament presets carry the printer model as a

@@ -214,7 +214,7 @@ class RealOrcaMultiPlateTests(unittest.TestCase):
 
 
 class EmptyPlateTests(TwoPlateCase):
-    """Removing empty plates (a user's send stopped on one, 2026-11)
+    """Removing empty plates (reported by a user, 2026-11)
     and the one-plate copy a single-plate slice is made from."""
 
     def entry_names(self):
@@ -268,8 +268,8 @@ class EmptyPlateTests(TwoPlateCase):
         self.assertEqual(s.empty_plates(), [])
         self.assertIn("no empty plates", s.remove_empty_plates()[0])
 
-    def test_the_send_page_offers_the_removal(self):
-        html = webui.render_send(self.session(), "Bambu Studio", False)
+    def test_the_slice_page_offers_the_removal(self):
+        html = webui.render_slice(self.session(), "Bambu Studio", False)
         self.assertIn("/project/remove-empty-plates", html)
         self.assertIn("Plate 2 is empty", html)
         placement = webui.render_placement_tab(self.session())
@@ -367,8 +367,8 @@ class UnplacedObjectTests(TwoPlateCase):
         html = webui.render_placement_tab(self.session())
         self.assertIn("/project/place-unplaced", html)
         self.assertIn("Put the objects on their plates", html)
-        send = webui.render_send(self.session(), "Bambu Studio", False)
-        self.assertIn("/project/place-unplaced", send)
+        page = webui.render_slice(self.session(), "Bambu Studio", False)
+        self.assertIn("/project/place-unplaced", page)
 
     def test_the_one_plate_copy_finds_it_on_its_plate(self):
         import slicer_project
@@ -418,9 +418,11 @@ class RenderingTests(TwoPlateCase):
         self.assertIn("on plate 1", html)
         self.assertIn("on plate 2", html)
 
-    def test_send_page_mentions_the_plate_choice(self):
-        html = webui.render_send(self.session(), "Bambu Studio", False)
-        self.assertIn("2 build plates", html)
+    def test_slice_page_mentions_the_plate_choice(self):
+        html = webui.render_slice(self.session(), "Bambu Studio", False)
+        self.assertIn("Which plate to slice", html)
+        self.assertIn("All plates", html)
+        self.assertIn("Plate 2 is empty", html)
 
 
 @unittest.skipUnless(JACK_DIR.is_dir(),

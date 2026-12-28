@@ -2,11 +2,7 @@
 
 One server instance runs for the whole module against a sandboxed
 config, a sandboxed %APPDATA%, a fake Bambu Studio install, and a copy
-of the committed test project. POST /start, which would LAUNCH the
-slicer, is deliberately not exercised - it needs a real Studio and a
-human, and is covered by Edis's hands-on checklist instead. POST
-/project/send is exercised with the launch replaced by a recorder (the
-2026-09-23 Device-page checks), so no program is ever started here.
+of the committed test project.
 
 Tests are numbered because they tell one story: open the project, read
 every tab, stage changes, answer both Studio-parity questions, save,
@@ -21,6 +17,7 @@ import shutil
 import threading
 import unittest
 import urllib.parse
+import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -79,7 +76,6 @@ def tearDownModule():
         F.httpd.shutdown()
         F.httpd.server_close()
     server.state["session"] = None
-    server.state["watcher"].stop()
     config_store.CONFIG_PATH = F.old_config_path
     if F.old_appdata is None:
         os.environ.pop("APPDATA", None)
@@ -232,11 +228,6 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(F.project.name, body)
 
-    def test_04_watch_api_reports_nothing_found(self):
-        status, _headers, body = get("/api/watch")
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["found"], False)
-
     def test_05_static_css_is_served(self):
         status, headers, body = get("/static/style.css")
         self.assertEqual(status, 200)
@@ -288,14 +279,14 @@ class EndToEndTests(unittest.TestCase):
             "all": "printer_settings_id",
             "review": "",
             "backups": "No backups yet",
-            "send": "",
+            "slice": "",
         }
         for tab, marker in expectations.items():
             status, _headers, body = get(f"/project/{tab}")
             self.assertEqual(status, 200, f"/project/{tab} failed")
             if marker:
                 self.assertIn(marker, body, f"/project/{tab} lacks marker")
-            if tab != "send":   # send is a flow page, not a settings tab
+            if tab != "slice":   # slice is a flow page, not a settings tab
                 self.assertIn('id="tab-heading"', body,
                               f"/project/{tab} lacks the jump heading")
 
@@ -314,13 +305,6 @@ class EndToEndTests(unittest.TestCase):
         status, headers, _body = get("/project/setting/no_such_key")
         self.assertEqual(status, 303)
         self.assertTrue(location_of(headers).startswith("/project/all"))
-
-    def test_15_open_found_with_a_session_lands_in_the_editor(self):
-        # The repeat-safe handoff: a stray /open-found after the project
-        # is already open must land in the editor, not bounce to /waiting.
-        status, headers, _body = get("/open-found")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers), "/project/quality")
 
     # ------------------------------------------------------- staging
 
@@ -869,21 +853,20 @@ class EndToEndTests(unittest.TestCase):
             [_sys.executable, str(script), out, behaviour])
         self.addCleanup(setattr, orca_engine, "build_command", orig)
 
-    def test_44_send_page_offers_slice_now(self):
+    def test_44_slice_page_offers_slice_now(self):
         session = server.state["session"]
         session.pending.clear()
-        status, _headers, body = get("/project/send")
+        status, _headers, body = get("/project/slice")
         self.assertEqual(status, 200)
-        self.assertIn("Slice and send", body)
+        self.assertIn("<h1>Slice</h1>", body)
         self.assertIn("Slice now", body)
-        self.assertIn("Open in OrcaSlicer", body)
 
     def test_45_slice_refuses_with_unsaved_changes(self):
         post("/project/strength", wall_loops="9")
         status, headers, _body = post("/project/slice")
         self.assertEqual(status, 303)
-        self.assertTrue(location_of(headers).startswith("/project/send"))
-        _s, _h, body = get("/project/send")
+        self.assertTrue(location_of(headers).startswith("/project/slice"))
+        _s, _h, body = get("/project/slice")
         self.assertIn("Save before slicing", body)
         server.state["session"].pending.clear()
 
@@ -914,11 +897,62 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("Sliced and ready to print", body)
         self.assertIn("2 hours 49 minutes", body)
         self.assertIn("132.5 g", body)
-        self.assertIn("Open the sliced file", body)
+        self.assertIn('href="/project/gcode?plate=1"', body)
         out = job.output_file()
+        self.assertIn(str(out), body, "the report names the file's place")
         self.assertTrue(out and out.is_file())
         self.assertEqual(out.parent.parent,
                          F.project.parent / "sliced")
+
+    def test_46a_the_gcode_downloads(self):
+        status, headers, body = get("/project/gcode?plate=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, "G28\n")
+        self.assertEqual(headers["Content-Disposition"],
+                         'attachment; filename="blind-benchy.gcode"; '
+                         "filename*=UTF-8''blind-benchy.gcode")
+        status, _headers, body = get("/project/gcode")
+        self.assertEqual((status, body), (200, "G28\n"))
+        status, headers, _body = get("/project/gcode?plate=7")
+        self.assertEqual(status, 303)
+        self.assertIn("no G-code for that plate", location_of(headers))
+
+    def test_46b_the_engines_own_file_downloads_whole(self):
+        import http.client as _client
+        conn = _client.HTTPConnection("127.0.0.1",
+                                      F.httpd.server_address[1], timeout=30)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/project/sliced-file")
+        response = conn.getresponse()
+        data = response.read()
+        self.assertEqual(response.status, 200)
+        self.assertIn('filename="blind-benchy.gcode.3mf"',
+                      response.headers["Content-Disposition"])
+        self.assertEqual(
+            data, server.state["slice_job"].output_file().read_bytes())
+
+    def test_46c_a_two_plate_slice_offers_each_plate(self):
+        job = server.state["slice_job"]
+        with zipfile.ZipFile(job.output_file(), "a") as z:
+            z.writestr("Metadata/plate_2.gcode", "G28 X\n")
+        _s, _h, body = get("/project/slice-report")
+        self.assertIn("Download the G-code for plate 1", body)
+        self.assertIn("Download the G-code for plate 2", body)
+        _s, headers, body = get("/project/gcode?plate=2")
+        self.assertEqual(body, "G28 X\n")
+        self.assertIn('filename="blind-benchy-plate-2.gcode"',
+                      headers["Content-Disposition"])
+
+    def test_46d_a_name_outside_ascii_survives_the_download(self):
+        session = server.state["session"]
+        real = session.path
+        self.addCleanup(setattr, session, "path", real)
+        session.path = real.with_name('čaša "1".3mf')
+        _s, headers, _b = get("/project/gcode?plate=1")
+        self.assertIn('filename="_a_a _1_-plate-1.gcode"',
+                      headers["Content-Disposition"])
+        self.assertIn("filename*=UTF-8''%C4%8Da%C5%A1a%20%221%22",
+                      headers["Content-Disposition"])
 
     def test_47_slice_failure_is_plain_words(self):
         self._patch_engine("fail")
@@ -948,10 +982,22 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("Slicing cancelled", body)
         server.state["slice_job"] = None
 
-    def test_49_send_sliced_without_a_file_is_refused(self):
-        status, headers, _body = post("/project/send-sliced")
-        self.assertEqual(status, 303)
-        self.assertIn("no sliced file", location_of(headers))
+    def test_49_no_download_without_a_slice(self):
+        for route in ("gcode", "sliced-file"):
+            status, headers, _body = get(f"/project/{route}")
+            self.assertEqual(status, 303)
+            self.assertIn("no sliced file", location_of(headers))
+
+    def test_49a_nothing_sends_to_a_printer(self):
+        for route in ("/printer", "/printer/control", "/printer/files",
+                      "/waiting", "/handoff"):
+            status, headers, _body = get(route)
+            self.assertEqual((status, location_of(headers)), (303, "/"),
+                             route)
+        for route in ("send", "send-lan", "send-sliced", "copy-usb"):
+            status, headers, _body = post(f"/project/{route}")
+            self.assertEqual((status, location_of(headers)),
+                             (303, "/project/quality"), route)
 
     # ---------------------------------------- diagnostics + safety net
 
@@ -1040,9 +1086,8 @@ class EndToEndTests(unittest.TestCase):
 
     def test_70_start_page_offers_the_model_file_path(self):
         _s, _h, body = get("/start")
-        self.assertIn("Start from a model file", body)
+        self.assertIn('action="/new-job"', body)
         self.assertIn("model_path", body)
-        self.assertIn("Or create the project in OrcaSlicer", body)
 
     def test_71_a_new_job_needs_no_saved_project(self):
         # Without a project saved for the printer, OrcaSlicer's own

@@ -15,9 +15,7 @@
  *    briefly cleared and re-inserted, which makes it announce reliably -
  *    without ever moving focus.
  *
- * 3. The waiting screen's once-a-second poll of the folder watcher,
- *    the building and slicing screens' polls, and the printer page's
- *    half-minute poll while a print runs.
+ * 3. The building and slicing screens' once-a-second polls.
  *
  * Everything works without JavaScript too; these are comfort layers.
  */
@@ -204,144 +202,6 @@
     });
   }
 
-  /* ------------------------------------------- control-page poll */
-
-  // While a command runs on the printer, ask /api/control every two
-  // seconds, add each new step to the list, read the newest into the
-  // polite live region, put a question from the printer's screen
-  // ("press the knob") into the alert region, and when the command
-  // ends say so in the alert region, refresh the printer's status
-  // lines once from /api/printer, and stop.
-  var controlLine = document.getElementById("control-line");
-  if (controlLine) {
-    var controlEvery = parseInt(
-      controlLine.getAttribute("data-control-poll"), 10) || 2;
-    var controlSeen = 0;
-    var controlList = document.getElementById("control-events");
-    if (controlList) controlSeen = controlList.children.length;
-    var controlAlert = document.getElementById("control-alert");
-    var attentionSaid = false;
-
-    var refreshStatus = function () {
-      fetch("/api/printer")
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var list = document.getElementById("printer-lines");
-          if (list && data.ok && data.lines) {
-            list.textContent = "";
-            data.lines.forEach(function (text) {
-              var li = document.createElement("li");
-              li.textContent = text;
-              list.appendChild(li);
-            });
-          }
-        })
-        .catch(function () {});
-    };
-
-    var controlPoll = function () {
-      fetch("/api/control")
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var events = data.events || [];
-          if (controlList) {
-            for (var i = controlSeen; i < events.length; i++) {
-              var li = document.createElement("li");
-              li.textContent = events[i].when + " " + events[i].message;
-              controlList.appendChild(li);
-            }
-          }
-          if (events.length > controlSeen) {
-            controlLine.textContent = events[events.length - 1].message;
-          }
-          controlSeen = events.length;
-          if (data.attention && !attentionSaid && controlAlert) {
-            controlAlert.textContent =
-              "The printer is asking a question on its screen. " +
-              "Press the knob on the printer.";
-            attentionSaid = true;
-          } else if (!data.attention) {
-            attentionSaid = false;
-          }
-          if (data.done) {
-            var ended = (data.result === "finished")
-              ? "Done: " + data.name + "."
-              : "Not done: " + data.name + ". " + (data.text || "");
-            if (controlAlert) controlAlert.textContent = ended;
-            controlLine.textContent = ended;
-            document.title = ended + " - Orca-Accessible-Wrapper";
-            refreshStatus();
-            return;
-          }
-          setTimeout(controlPoll, controlEvery * 1000);
-        })
-        .catch(function () {
-          controlLine.textContent =
-            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
-            "running?";
-        });
-    };
-
-    setTimeout(controlPoll, controlEvery * 1000);
-    return;
-  }
-
-  /* -------------------------------------------- printer-page poll */
-
-  // While a job runs, ask the printer every 30 seconds (through
-  // /api/printer), refresh the list, read a short progress line, and
-  // announce the end of the print in an alert region. Errors are said
-  // in words and polling stops; "Check again" is always there.
-  var printerLine = document.getElementById("printer-line");
-  if (printerLine) {
-    var every = parseInt(printerLine.getAttribute("data-printer-poll"),
-                         10) || 30;
-
-    var printerPoll = function () {
-      fetch("/api/printer")
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data.ok) {
-            printerLine.textContent =
-              "Lost contact with the printer: " + data.error +
-              " Use Check again in a moment.";
-            return;
-          }
-          var list = document.getElementById("printer-lines");
-          if (list && data.lines) {
-            list.textContent = "";
-            data.lines.forEach(function (text) {
-              var li = document.createElement("li");
-              li.textContent = text;
-              list.appendChild(li);
-            });
-          }
-          if (data.done) {
-            var alertEl = document.getElementById("printer-alert");
-            var ended = (data.phase === "finished")
-              ? "The print has finished."
-              : (data.phase === "idle")
-                ? "The print has ended; the printer is idle."
-                : "The print has stopped.";
-            if (alertEl) alertEl.textContent = ended;
-            printerLine.textContent = ended + " " + data.text;
-            document.title = ended + " - Orca-Accessible-Wrapper";
-            return;
-          }
-          printerLine.textContent = data.text;
-          setTimeout(printerPoll, every * 1000);
-        })
-        .catch(function () {
-          printerLine.textContent =
-            "Lost contact with Orca-Accessible-Wrapper - is the program still " +
-            "running?";
-        });
-    };
-
-    setTimeout(printerPoll, every * 1000);
-    return;
-  }
-
   /* ------------------------------------------ building-screen poll */
 
   // The new-job build's progress page: the slicing page's rhythm -
@@ -397,7 +257,7 @@
             return;
           }
           if (data.status === "none") {
-            window.location = "/project/send";
+            window.location = "/project/slice";
             return;
           }
           sliceTicks += 1;
@@ -416,49 +276,4 @@
     setTimeout(slicePoll, 1000);
     return;
   }
-
-  /* ------------------------------------------- waiting-screen poll */
-
-  var line = document.getElementById("watch-line");
-  if (!line) return;
-
-  var ticks = 0;
-
-  function poll() {
-    fetch("/api/watch")
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        if (data.found) {
-          // Never open the project uninvited (Edis, 2026-08-26): the
-          // page asks instead. The confirm link is revealed and
-          // focused, so Enter says yes, and the manual-open and cancel
-          // links right below are the other answers. No auto-navigation
-          // - an earlier version navigated by itself and that was
-          // explicitly unwanted.
-          line.textContent =
-            "Found " + data.name + " - do you want to open it in " +
-            "Orca-Accessible-Wrapper? Choose below.";
-          var link = document.getElementById("open-found-link");
-          if (link) {
-            link.textContent = "Yes, open " + data.name;
-            link.hidden = false;
-            link.focus();
-          }
-          return;
-        }
-        ticks += 1;
-        // A periodic heartbeat, but not constant live-region chatter.
-        if (ticks % 20 === 0) {
-          line.textContent =
-            "Still watching the projects folder. Nothing saved yet.";
-        }
-        setTimeout(poll, 1000);
-      })
-      .catch(function () {
-        line.textContent =
-          "Lost contact with Orca-Accessible-Wrapper - is the program still running?";
-      });
-  }
-
-  setTimeout(poll, 1000);
 })();

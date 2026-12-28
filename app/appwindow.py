@@ -85,6 +85,9 @@ def open_window(url):
         WINDOW_TITLE, url,
         width=WINDOW_SIZE[0], height=WINDOW_SIZE[1], min_size=MIN_SIZE,
         text_select=True, zoomable=True)
+    # Off by default in pywebview: without it the G-code download link
+    # does nothing in the window.
+    webview.settings["ALLOW_DOWNLOADS"] = True
     # private_mode=False keeps the page's own storage (the 3D view's
     # remembered camera) between runs, like a browser would.
     webview.start(private_mode=False)

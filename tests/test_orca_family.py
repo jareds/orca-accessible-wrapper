@@ -84,9 +84,7 @@ class BackendSurfaceTests(SandboxCase):
             self.assertEqual(b.display_name, name)
             self.assertTrue(b.supported)
             self.assertIs(b.engine, orca_engine)
-            self.assertIsNone(b.printer_switch)
-            self.assertIsNone(b.lan)
-            self.assertIn("slice", b.texts.SHORTCUTS)
+            self.assertIn("import", b.texts.SHORTCUTS)
             self.assertIn(bid, backends.supported_ids())
             self.assertIn((bid, name, True), config_store.SLICERS)
             # detect_exe looks at the real machine: a path or None.
@@ -306,7 +304,6 @@ class OrcaOverHttpTests(unittest.TestCase):
             H.httpd.shutdown()
             H.httpd.server_close()
         server.state["session"] = None
-        server.state["watcher"].stop()
         config_store.CONFIG_PATH = H.old_config_path
         if H.old_appdata is None:
             os.environ.pop("APPDATA", None)
@@ -337,16 +334,15 @@ class OrcaOverHttpTests(unittest.TestCase):
                     "/project/speed", "/project/adhesion", "/project/others",
                     "/project/filaments", "/project/presets",
                     "/project/placement", "/project/all", "/project/review",
-                    "/project/backups", "/project/send", "/project/object/2",
+                    "/project/backups", "/project/slice", "/project/object/2",
                     "/limits", "/", "/start"]:
             status, body, _l = self.request("GET", url)
             self.assertEqual(status, 200, url)
             self.assertNotIn("Traceback", body, url)
-        status, body, _l = self.request("GET", "/project/send")
+        status, body, _l = self.request("GET", "/project/slice")
         self.assertIn("OrcaSlicer", body)
-        self.assertIn("Ctrl+R", body)
         status, body, _l = self.request("GET", "/start")
-        self.assertIn("Start from a model file", body)
+        self.assertIn("The model file", body)
         original = orca_engine.build_command
         script = H.script
         orca_engine.build_command = \

@@ -7,10 +7,8 @@ Run everything from the project root:
 No extra packages are needed - the suite is stdlib-only, like the app.
 The STEP checks (test_step_mesh.py) mesh real STEP files only when
 cascadio is installed (`pip install cascadio`) and are skipped otherwise.
-The watcher tests genuinely wait for the 1-second polling loop, and
-the real-slicer integration checks run when those slicers are
-installed, so the whole run (761 checks) takes eight to fifteen
-minutes depending on the machine.
+The real-slicer integration checks run when those slicers are
+installed, so the whole run takes several minutes.
 
 ## What the suite guarantees
 
@@ -32,11 +30,6 @@ minutes depending on the machine.
 - **The profile library** (`test_profiles.py`): preset listing,
   inheritance resolution, and key-scope classification - both learned
   from a library and via the no-library fallback heuristic.
-- **BambuStudio.conf editing** (`test_studio_config.py`): the checksum
-  format, printer switching with preset remapping, the Device-page
-  serial fix, backups, and no-op detection.
-- **The watcher** (`test_watcher.py`): fresh saves are found, backups
-  and pre-existing files are not, re-saves are.
 - **Backups** (in the session and HTTP suites): every save keeps the
   version it replaced, retention prunes to the newest ten, restore
   swaps the file back (proven on disk), the restore is itself backed
@@ -213,58 +206,13 @@ minutes depending on the machine.
 - **No terminal window** (`test_noconsole.py`): the no-window flag
   for console helpers (the PrusaSlicer engine, tasklist,
   powershell), a real launch accepting it, and a read of every app
-  source file proving each subprocess call passes it - except the
-  two named launches the user is meant to see (the slicer on a
-  send, File Explorer).
+  source file proving each subprocess call passes it.
 - **The packaged program** (`test_packaged.py`): the built
   `Orca-Accessible-Wrapper.exe` (from `packaging\build.py`) started headless with
   a sandboxed `%APPDATA%` and driven over HTTP - every runtime file
   shipped, every backend on the setup page, a project opened through
   the bundled 3MF engine, the version on Diagnostics, the exe
   windowed and version-stamped. Skipped when no build exists.
-- **Printer control** (`test_printer_control.py`,
-  `test_printer_control_http.py`): against the simulated Core One
-  (temperatures move, files run line by line, a load stops for the
-  knob, the 170 degree standby, continue refused like the firmware)
-  - every G-code builder line for line, the form-to-command table
-  with its refusals in words, the command-job runner (a beep runs
-  and its file is removed, a load waits for the knob and ends cold,
-  a printing printer refuses in words, a timed-out job leaves its
-  file, a fast job is caught by its new id), the PrusaLink job and
-  file calls, and the pages over real HTTP: connection saved after a
-  hello, a preheat followed through `/api/control` to done, the one
-  move form, typed G-code, pause / resume / stop of a running print,
-  the files page's start, delete and upload with their confirmations,
-  and a slicer without control sent home in words.
-- **The motion guard** (`test_motion_guard.py`, plus checks in both
-  control page suites): the floor (no move may end below Z 0, the
-  refusal names the room left), sideways clearance (no X or Y move
-  with the nozzle under 1 mm), the lift to 5 mm before a home, a
-  park or a plate-travelling routine from a low nozzle (job mode:
-  lift lines prepended and said; direct mode: a lift step that must
-  be seen in the read-back, or the home is not sent), refusals in
-  words when no height can be read and the hand-check tick for a
-  home after a power-up, typed G-code walked the same way with
-  G92 / M211 / SET_KINEMATIC_POSITION and the like never passed on,
-  a go-to going up first and sideways after, direct moves refused
-  mid-print, and - against the fake K2, which now makes a move into
-  the plate exactly like the real printer (Klipper position_min
-  -10) - a jog into the plate never reaching it and a home from a
-  pressed nozzle lifting first. Written after the 2026-09-15 plate
-  damage on the K2 Plus.
-- **K-series control** (`test_creality_control.py`): against the fake
-  K2 that applies set commands to its status - every button's exact
-  params (temperatures, the bed's num and val, the chamber, three
-  fans, light, pause and stop, homing words, a jog with the axis
-  feed, signed Z offsets, speed and flow, one gcodeCmd per line, the
-  CFS feed and retract with box and slot), the LAN calls (set read
-  back, pause / resume / stop, hello, CFS info, file list with the
-  printer's paths, delete, position and the extra status lines), the
-  step runner (a preheat read back, a home waited for, a second
-  command refused), and the pages over HTTP in direct mode.
-- **Protected passwords** (`test_config_secrets.py`): the PrusaLink
-  password saved DPAPI-encrypted, loaded decrypted, never on disk in
-  plain text, a foreign blob left out, plain off Windows.
 - **No private data** (`test_no_private_data.py`): no private
   network address and no printer-serial-shaped token in any tracked
   text file; no path into a user's own Windows profile in the public

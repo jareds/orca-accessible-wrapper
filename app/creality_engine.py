@@ -40,8 +40,8 @@ command line, probed 2026-12-05:
 So for CrealityPrint.exe Orca-Accessible-Wrapper tries the 7.3 form first and
 packs the result into the same .gcode.3mf an older Creality Print
 wrote (the project, Metadata/plate_N.gcode and a slice_info.config
-made from those comments) - the report, preview, network send and USB
-copy read it unchanged. An older Creality Print answers "Invalid
+made from those comments) - the report, preview and download read
+it unchanged. An older Creality Print answers "Invalid
 option --cli"; then the run is repeated in the old form. OrcaSlicer
 and Anycubic Slicer Next, which share this driver, keep the old form.
 """

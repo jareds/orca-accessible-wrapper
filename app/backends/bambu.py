@@ -14,7 +14,6 @@ import newjob
 import preflight
 import profiles
 import settings_catalog
-import studio_config
 import slicer_project
 
 from backends import bambu_texts
@@ -33,7 +32,6 @@ class BambuBackend(SlicerBackend):
     engine = engine_driver
     newjob = newjob
     compat = compat
-    printer_switch = studio_config
     preflight = preflight    # warnings before slicing (Orca-family keys)
     texts = bambu_texts
 
@@ -73,6 +71,3 @@ class BambuBackend(SlicerBackend):
 
     def detect_exe(self):
         return config_store.detect_bambu_exe()
-
-    def slicer_running(self, slicer_exe):
-        return studio_config.studio_running(slicer_exe)

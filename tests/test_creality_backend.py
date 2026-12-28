@@ -16,7 +16,7 @@ import support
 import backends
 import creality_compat
 import creality_engine
-import creality_lan
+import toolpath
 
 SPECIMEN = (support.REPO_ROOT / "testdata"
             / "dodecagon-plant-cover-saved-from-creality-print.3mf")
@@ -30,7 +30,6 @@ class TestBackendSurface(unittest.TestCase):
         self.assertEqual(self.backend.display_name, "Creality Print")
         self.assertTrue(self.backend.supported)
         self.assertIsNone(self.backend.newjob)
-        self.assertIsNone(self.backend.printer_switch)
         self.assertIs(self.backend.engine, creality_engine)
         self.assertIn("import", self.backend.texts.SHORTCUTS)
 
@@ -113,7 +112,7 @@ class TestStartAndHomeFindings(unittest.TestCase):
 
     def test_empty_printer_list_explains_itself(self):
         import webui
-        html = webui.render_start("Creality Print", [], "")
+        html = webui.render_start("Creality Print", [])
         self.assertIn("Which printer is this job for?", html)
         self.assertIn("No printers are on your Creality Print short "
                       "list yet", html)
@@ -123,24 +122,6 @@ class TestStartAndHomeFindings(unittest.TestCase):
         html = webui.render_home({}, [], slicer_name="Creality Print")
         self.assertIn("Active slicer", html)
         self.assertIn("Creality Print", html)
-
-    def test_home_offers_printer_status_for_lan_backends_only(self):
-        # Edis, 2026-09-08, after closing the program mid-print: "If I
-        # now wanted to go back to see the progress, can I do so?" The
-        # Printer page needs only the remembered address, so Home
-        # offers it whenever the slicer's printer can be asked.
-        import webui
-        with_lan = webui.render_home({}, [], slicer_name="Creality Print",
-                                     printer=True)
-        self.assertIn('href="/printer"', with_lan)
-        self.assertIn("Printer status", with_lan)
-        without = webui.render_home({}, [], slicer_name="Bambu Studio",
-                                    printer=False)
-        self.assertNotIn('href="/printer"', without)
-        # The server derives the flag from the backend's lan part.
-        self.assertIsNotNone(backends.get_backend("creality").lan)
-        self.assertIsNone(backends.get_backend("bambu").lan)
-
 
 class TestPathNormalizing(unittest.TestCase):
     """Edis's 2026-09-01 finding: pasting the desktop shortcut
@@ -311,8 +292,7 @@ class TestCreality73Engine(unittest.TestCase):
             names = z.namelist()
             self.assertIn("Metadata/plate_1.gcode", names)
             self.assertIn("3D/3dmodel.model", names)
-        name, data = creality_lan.extract_gcode(out)
-        self.assertIn(b"G28", data)
+        self.assertIn("G28", toolpath.gcode_text(out, "1"))
         self.assertFalse((job.out_dir / creality_engine.PLATES_DIR).exists())
 
     def test_an_older_creality_print_is_asked_the_old_way(self):
@@ -341,159 +321,6 @@ class TestCreality73Engine(unittest.TestCase):
         self.assertEqual(creality_engine.parse_duration("2h 46m 2s"), 9962)
         self.assertEqual(creality_engine.parse_duration("1d 1m"), 86460)
         self.assertEqual(creality_engine.parse_duration("soon"), 0)
-
-
-class TestLan(unittest.TestCase):
-    """The direct K-series LAN send - built 2026-09-01 after the UIA
-    probe proved Creality Print's GUI unautomatable by name. The fake
-    printer mirrors the probed contract; read_status was ALSO proven
-    against Edis's real K2 Plus mid-print the same evening."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.printer = support.FakeK2Printer()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.printer.close()
-
-    def setUp(self):
-        import creality_lan
-        self.lan = creality_lan
-
-    def test_backend_carries_the_lan_part(self):
-        self.assertIs(backends.get_backend("creality").lan, self.lan)
-        self.assertIsNone(backends.get_backend("bambu").lan)
-
-    def test_safe_gcode_name(self):
-        name = self.lan.safe_gcode_name('bad\\na/me: "x"')
-        self.assertTrue(name.endswith(".gcode"))
-        for ch in '\\/:"':
-            self.assertNotIn(ch, name)
-
-    def test_extract_gcode(self):
-        import zipfile as zf
-        sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
-        path = sandbox / "out.gcode.3mf"
-        with zf.ZipFile(path, "w") as z:
-            z.writestr("Metadata/plate_1.gcode", "G28\nG1 X10\n")
-        entry, data = self.lan.extract_gcode(path)
-        self.assertEqual(entry, "Metadata/plate_1.gcode")
-        self.assertEqual(data, b"G28\nG1 X10\n")
-
-    def test_cfs_mode_gcode_gets_a_caution_on_the_report(self):
-        # OPEN ISSUE 2026-09-08: a CFS-mode job started from Orca-Accessible-Wrapper
-        # printed only a few dots (the start carries no slot mapping).
-        import zipfile as zf
-        sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
-        cfs = sandbox / "cfs.gcode.3mf"
-        with zf.ZipFile(cfs, "w") as z:
-            z.writestr("Metadata/plate_1.gcode",
-                       "; HEADER_BLOCK_START\n; multicolor_method = 1 \n"
-                       "M8200 L I0\nG1 E1\n")
-        plain = sandbox / "plain.gcode.3mf"
-        with zf.ZipFile(plain, "w") as z:
-            z.writestr("Metadata/plate_1.gcode",
-                       "; multicolor_method = 0 \nG1 E1\n")
-        text = self.lan.send_warning(cfs)
-        self.assertIn("CFS", text)
-        self.assertIn("few dots", text)
-        self.assertIsNone(self.lan.send_warning(plain))
-        self.assertIsNone(self.lan.send_warning(sandbox / "missing.3mf"))
-
-    def test_upload_reaches_the_printer(self):
-        self.lan.upload_gcode(self.printer.http_address(),
-                              "cube test.gcode", b"G28\nDATA")
-        (path, body), = [(p, b) for p, b
-                         in self.printer.uploads.items()
-                         if "cube" in p]
-        self.assertIn("/upload/cube%20test.gcode", path)
-        self.assertIn(b"G28\nDATA", body)
-        self.assertIn(b'name="file"', body)
-
-    def test_read_status_merges_and_acks_heartbeat(self):
-        merged = self.lan.read_status(self.printer.ws_address(),
-                                      timeout=6)
-        self.assertEqual(merged.get("state"), 1)
-        self.assertEqual(merged.get("printProgress"), 66)
-        # The "ok" ack is on the wire before read_status returns, but
-        # the fake printer's reader thread may not have PROCESSED it
-        # yet - wait for it instead of racing it.
-        deadline = time.monotonic() + 3
-        while self.printer.acks < 1 and time.monotonic() < deadline:
-            time.sleep(0.05)
-        self.assertGreaterEqual(self.printer.acks, 1)
-
-    def test_start_print_names_the_path_the_printer_lists(self):
-        # The fake lists uploads under /mnt/UDISK, like the K2 Plus.
-        self.lan.upload_gcode(self.printer.http_address(),
-                              "spool wide.gcode", b"G28\n")
-        before = len(self.printer.commands)
-        self.lan.start_print(self.printer.ws_address(), "spool wide.gcode",
-                             timeout=6)
-        sets = [c for c in self.printer.commands[before:]
-                if c.get("method") == "set"]
-        self.assertTrue(sets)
-        self.assertEqual(
-            sets[-1]["params"]["opGcodeFile"],
-            "printprt:/mnt/UDISK/printer_data/gcodes/spool wide.gcode")
-
-    def test_start_print_falls_back_to_the_current_jobs_folder(self):
-        # Not in the listing: the folder of the printer's current job
-        # (the fake's status names /usr/data, the K1 layout) wins over
-        # the built-in guess.
-        before = len(self.printer.commands)
-        self.lan.start_print(self.printer.ws_address(), "cube.gcode",
-                             timeout=6)
-        sets = [c for c in self.printer.commands[before:]
-                if c.get("method") == "set"]
-        self.assertEqual(
-            sets[-1]["params"]["opGcodeFile"],
-            "printprt:/usr/data/printer_data/gcodes/cube.gcode")
-
-    def test_status_lines_speak_plainly(self):
-        lines = " ".join(self.lan.status_lines({
-            "state": 1, "printProgress": 66, "printLeftTime": 240,
-            "nozzleTemp": 219.2, "bedTemp0": 49.99,
-            "layer": 93, "TotalLayer": 148,
-            "printFileName": "/x/cube.gcode"}))
-        self.assertIn("printing", lines)
-        self.assertIn("66 percent", lines)
-        self.assertIn("Nozzle 219 degrees", lines)
-        self.assertIn("Bed 50 degrees", lines)
-        self.assertIn("Layer 93 of 148", lines)
-        self.assertIn("cube.gcode", lines)
-
-    def test_saved_device_address_reads_the_slicers_device_list(self):
-        # Creality Print's deviceInfo.json (shape verified on the
-        # real 7.2.2 install) - so nobody ever reads an IP off the
-        # printer's screen. Written under the SANDBOXED %APPDATA%.
-        import json as _json
-        import os
-        base = (support.Path(os.environ["APPDATA"]) / "Creality"
-                / "Creality Print" / "7.0")
-        base.mkdir(parents=True, exist_ok=True)
-        info = base / "deviceInfo.json"
-        info.write_text(_json.dumps({
-            "current_device": {"mac": "AABB"},
-            "groups": [{"group": "g", "list": [
-                {"address": "192.0.2.7", "mac": "CCDD",
-                 "model": "F008"},
-                {"address": "192.0.2.9", "mac": "AABB",
-                 "model": "F008"},
-            ]}],
-        }), encoding="utf-8")
-        self.addCleanup(info.unlink)
-        # The current device's mac wins over list order.
-        self.assertEqual(self.lan.saved_device_address(), "192.0.2.9")
-
-    def test_unreachable_printer_fails_in_plain_words(self):
-        with self.assertRaises(self.lan.ProjectError) as ctx:
-            self.lan.read_status("127.0.0.1:1", timeout=2)
-        self.assertIn("Could not reach the printer",
-                      str(ctx.exception))
 
 
 if __name__ == "__main__":

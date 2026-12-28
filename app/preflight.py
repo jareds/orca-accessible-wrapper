@@ -1,7 +1,7 @@
 """preflight.py - warnings spoken BEFORE a slice is wasted.
 
 Requested by Edis 2026-09-01: a "Warnings before slicing" list on the
-Slice-and-send page, computed by Orca-Accessible-Wrapper itself from the project's
+Slice page, computed by Orca-Accessible-Wrapper itself from the project's
 settings and the objects' real meshes - so a blind user hears about a
 doomed job before the engine spends minutes on it, alongside the
 engine's own warnings the slice report already quotes.
@@ -228,7 +228,7 @@ def _spiral_plates(session, keys):
 def object_overhang(session, objectid, threshold_deg):
     """The overhang report for one object at its EFFECTIVE placement
     (staged moves, turns and scales included), cached on the session
-    per placement and threshold so the send page stays quick. None
+    per placement and threshold so the Slice page stays quick. None
     when the mesh or the placement cannot be read."""
     shape = session.object_shape(objectid)
     nums = session.effective_item_nums(objectid)

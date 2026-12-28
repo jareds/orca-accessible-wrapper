@@ -65,7 +65,6 @@ class TestOrcaSurface(unittest.TestCase):
 
     def test_part4_engine_driver(self):
         self.assertIs(self.backend.engine, orca_engine)
-        self.assertIsNone(self.backend.printer_switch)
         self.assertEqual(self.backend.compat.series("OrcaSlicer-2.5.4"),
                          "2.5")
 

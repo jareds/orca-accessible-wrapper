@@ -1,28 +1,16 @@
 """config_store.py - Orca-Accessible-Wrapper's saved configuration.
 
 What lives here: which slicer the user chose, where the slicer executable
-is, which folder Orca-Accessible-Wrapper watches for saved projects, and the list of
+is, which folder holds the projects, and the list of
 recently opened projects. Stored as one small JSON file in the user's
 AppData folder so it survives between runs and never touches the internet.
-
-The printer passwords (PrusaLink's API key, under lan_printer_keys) are
-never written in plain text: on Windows they are protected with the
-Data Protection API (DPAPI) so only the same Windows account on the same
-PC can read them back (the way the Prusa Accessible Control program did
-it, brought over 2026-09-12). load() hands them back decrypted, so the
-rest of the app never sees the difference; a config copied from another
-account or PC loses them and the password has to be typed again. On
-other systems, or when DPAPI fails, they stay plain.
 
 Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 """
 
-import base64
-import ctypes
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import noconsole
@@ -63,127 +51,20 @@ BAMBU_CANDIDATES = [
 
 
 def load():
-    """Return the saved config as a dict, or {} if none exists yet.
-    Protected printer passwords come back decrypted under
-    lan_printer_keys; ones this account cannot read are left out."""
+    """Return the saved config as a dict, or {} if none exists yet."""
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(config, dict):
-        return {}
-    protected = config.pop(PROTECTED_KEYS, None)
-    if isinstance(protected, dict) and protected:
-        keys = config.get("lan_printer_keys")
-        keys = dict(keys) if isinstance(keys, dict) else {}
-        for slicer, token in protected.items():
-            secret = unprotect_secret(token)
-            if secret:
-                keys[slicer] = secret
-        config["lan_printer_keys"] = keys
-    return config
+    return config if isinstance(config, dict) else {}
 
 
 def save(config):
-    """Write the config dict to disk, creating the folder if needed.
-    The caller's dict is left as it is; the file gets the printer
-    passwords protected where DPAPI is available."""
-    stored = dict(config)
-    keys = stored.get("lan_printer_keys")
-    if isinstance(keys, dict) and keys:
-        plain, protected = {}, {}
-        for slicer, secret in keys.items():
-            token = protect_secret(str(secret)) if secret else None
-            if token:
-                protected[slicer] = token
-            elif secret:
-                plain[slicer] = secret
-        stored["lan_printer_keys"] = plain
-        if protected:
-            stored[PROTECTED_KEYS] = protected
-    else:
-        stored.pop(PROTECTED_KEYS, None)
+    """Write the config dict to disk, creating the folder if needed."""
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(
-        json.dumps(stored, indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-
-
-# ------------------------------------------------------- DPAPI
-
-PROTECTED_KEYS = "lan_printer_keys_protected"
-DPAPI_DESCRIPTION = "Orca-Accessible-Wrapper printer password"
-
-
-class _DataBlob(ctypes.Structure):
-    _fields_ = [("cbData", ctypes.c_uint32),
-                ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-
-def _dpapi():
-    """The crypt32 and kernel32 libraries, or None off Windows."""
-    if sys.platform != "win32":
-        return None
-    try:
-        return ctypes.windll.crypt32, ctypes.windll.kernel32
-    except (AttributeError, OSError):
-        return None
-
-
-def _blob(data):
-    buffer = ctypes.create_string_buffer(data, len(data))
-    return _DataBlob(len(data), ctypes.cast(buffer,
-                                            ctypes.POINTER(ctypes.c_char)))
-
-
-def protect_secret(secret):
-    """The secret encrypted for the current Windows user, as base64;
-    None when DPAPI is unavailable or refuses."""
-    libs = _dpapi()
-    if libs is None or not secret:
-        return None
-    crypt32, kernel32 = libs
-    out = _DataBlob()
-    try:
-        ok = crypt32.CryptProtectData(
-            ctypes.byref(_blob(secret.encode("utf-8"))),
-            ctypes.c_wchar_p(DPAPI_DESCRIPTION), None, None, None, 0,
-            ctypes.byref(out))
-    except (OSError, ValueError):
-        return None
-    if not ok:
-        return None
-    blob = ctypes.string_at(out.pbData, out.cbData)
-    kernel32.LocalFree(out.pbData)
-    return base64.b64encode(blob).decode("ascii")
-
-
-def unprotect_secret(token):
-    """The secret back from protect_secret's output; None when it
-    cannot be read on this account or machine."""
-    libs = _dpapi()
-    if libs is None or not token:
-        return None
-    crypt32, kernel32 = libs
-    try:
-        raw = base64.b64decode(token)
-    except (ValueError, TypeError):
-        return None
-    out = _DataBlob()
-    try:
-        ok = crypt32.CryptUnprotectData(
-            ctypes.byref(_blob(raw)), None, None, None, None, 0,
-            ctypes.byref(out))
-    except (OSError, ValueError):
-        return None
-    if not ok:
-        return None
-    data = ctypes.string_at(out.pbData, out.cbData)
-    kernel32.LocalFree(out.pbData)
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
 
 
 def is_complete(config):

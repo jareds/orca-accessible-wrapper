@@ -10,8 +10,6 @@ manual Part 4g).
 SHORTCUTS = {
     "import": "Ctrl+I",
     "save_project_as": "Ctrl+Shift+S",
-    "slice": "Ctrl+R",
-    "send": "Ctrl+Shift+G",
 }
 
 EXE_EXAMPLE = "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe"
@@ -31,38 +29,6 @@ BED_TYPES = (
      "textured_cool_plate_temp"),
     ("Engineering Plate", "Engineering plate", "eng_plate_temp"),
 )
-
-
-def slice_and_send_html(name):
-    return (f"{name} opens with this project. Press <kbd>Ctrl+R</kbd> "
-            "to slice the plate, then <kbd>Ctrl+Shift+G</kbd> to send "
-            "it to the printer, or export the G-code from the File "
-            "menu for a USB drive.")
-
-
-def send_sliced_html(name):
-    return (f"{name} opens the sliced file with the model on the plate; "
-            "press <kbd>Ctrl+Shift+G</kbd> to send it, or copy the "
-            "printable file at the path above to a USB drive - it is "
-            "complete and printable as it is.")
-
-
-def handoff_sliced_html(name):
-    return ("Press <kbd>Ctrl+Shift+G</kbd> to send the sliced plate, or "
-            "use the USB path - the file is complete and printable as "
-            "it is.")
-
-
-def handoff_project_html(name):
-    return ("Press <kbd>Ctrl+R</kbd> to slice and <kbd>Ctrl+Shift+G</kbd> "
-            "to send.")
-
-
-def second_window_html(name):
-    return (f"{name} was already open, so this opened a second window "
-            "with the fresh file; close the older one "
-            "(<kbd>Alt+F4</kbd>) so an out-of-date version never gets "
-            "sliced by mistake.")
 
 
 def limits_body_html(name):
@@ -87,8 +53,7 @@ or save them from {name} itself.</p>
 
 <h2>Which plate gets sliced</h2>
 <p>A multi-plate project does not record a chosen plate in the file;
-the plate is picked at slicing time. Orca-Accessible-Wrapper states this on the
-send page so it is never a surprise.</p>
+the Slice page asks which one to slice.</p>
 
 <h2>Shapes themselves</h2>
 <p>Orca-Accessible-Wrapper moves, rotates, scales and arranges objects, but it

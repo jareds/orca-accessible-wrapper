@@ -22,14 +22,6 @@ import noconsole  # noqa: E402
 
 APP = Path(__file__).resolve().parents[1] / "app"
 
-# The two programs the user is meant to see: the slicer itself and
-# File Explorer. Everything else is a helper and must be windowless.
-VISIBLE_LAUNCHES = {
-    ("server.py", "launch_slicer"),
-    ("usbcopy.py", "reveal"),
-}
-
-
 def _launch_calls(path):
     """(enclosing function name, call node) for every subprocess.run /
     subprocess.Popen call in the file."""
@@ -88,36 +80,25 @@ class EveryLaunchSiteTests(unittest.TestCase):
 
     def test_every_helper_launch_is_windowless(self):
         missing = []
-        seen_visible = set()
         for path in sorted(APP.rglob("*.py")):
             if "__pycache__" in path.parts or path.name == "noconsole.py":
                 continue
             for func, call in _launch_calls(path):
-                key = (path.name, func)
-                if key in VISIBLE_LAUNCHES:
-                    seen_visible.add(key)
-                    continue
                 if not _passes_hidden(call):
                     missing.append(f"{path.relative_to(APP)}:{call.lineno} "
                                    f"in {func}")
         self.assertEqual(missing, [],
                          "helper launches without noconsole.hidden()")
-        # The allow-list must stay honest: an entry that no longer
-        # launches anything should be removed, not left to hide a
-        # future call.
-        self.assertEqual(seen_visible, VISIBLE_LAUNCHES)
 
     def test_the_sites_that_matter_are_covered(self):
         """The launches that showed the window: the PrusaSlicer engine
-        (engine_driver, and build_job for every new-job build), the
-        running-check (tasklist) and the shortcut resolver
+        (engine_driver, and build_job for every new-job build) and the
+        shortcut resolver
         (powershell)."""
         expected = {
             ("engine_driver.py", "_run"),
             ("build_job.py", "run"),
             ("config_store.py", "resolve_shortcut"),
-            ("studio_config.py", "studio_running"),
-            ("prusa.py", "slicer_running"),
         }
         covered = set()
         for path in APP.rglob("*.py"):

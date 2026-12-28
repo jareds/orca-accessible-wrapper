@@ -6,20 +6,15 @@ its CLI slices a genuinely saved project headless, and the report
 numbers live in the produced file's slice_info.config. What it cannot
 do: import a raw model file on the command line (segfaults upstream),
 so newjob stays None and the from-model-file flow is refused with
-guidance. No conf-file printer switching either (printer_switch None):
-the project itself carries the printer, and new projects are made in
-Creality Print's own GUI once.
+guidance.
 """
 
 import re
-import subprocess
 from pathlib import Path
 
 import creality_compat
 import creality_engine
-import creality_lan
 import creality_profiles
-import noconsole
 import preflight
 import settings_catalog
 import slicer_project
@@ -53,9 +48,6 @@ class CrealityBackend(SlicerBackend):
     engine = creality_engine
     newjob = None            # raw-model import segfaults upstream
     compat = creality_compat
-    printer_switch = None    # no conf-file printer selection in v1
-    lan = creality_lan       # direct K-series LAN send and status
-    usb_wants_plain_gcode = True  # the K series reads .gcode from a drive
     preflight = preflight    # warnings before slicing (Orca-family keys)
     texts = creality_texts
 
@@ -75,18 +67,6 @@ class CrealityBackend(SlicerBackend):
                 if exe.is_file():
                     return str(exe)
         return None
-
-    def slicer_running(self, slicer_exe):
-        exe_name = (Path(slicer_exe).name if slicer_exe
-                    else "CrealityPrint.exe")
-        try:
-            out = subprocess.run(
-                ["tasklist", "/FI", f"IMAGENAME eq {exe_name}", "/NH"],
-                capture_output=True, text=True, timeout=10,
-                **noconsole.hidden()).stdout
-        except (OSError, subprocess.SubprocessError):
-            return False  # cannot tell; do not block the user on a hunch
-        return exe_name.lower() in out.lower()
 
     def preset_lists(self, slicer_exe, printer_name):
         """Creality preset names carry the printer model as a suffix,

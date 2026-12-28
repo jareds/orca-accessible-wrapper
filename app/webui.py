@@ -11,13 +11,12 @@ Design rules (from docs/v1-screens-and-workflow.md), applied everywhere:
 - Plain language first, raw setting keys as secondary detail.
 
 Pages are ordinary full page loads (forms + redirects); the only
-JavaScript in the app is the waiting screen's poll for the folder
-watcher. Server-rendered pages are the sturdiest thing a screen reader
+JavaScript in the app is comfort layers (static/app.js) and the 3D
+views. Server-rendered pages are the sturdiest thing a screen reader
 can meet, which is why Orca-Accessible-Wrapper is built this way.
 """
 
 from html import escape as esc
-from urllib.parse import quote as urlquote
 
 
 import engine_driver
@@ -38,8 +37,6 @@ import viewport
 _SHORTCUT_FALLBACKS = {
     "import": "the import shortcut",
     "save_project_as": "the save-project-as shortcut",
-    "slice": "the slice shortcut",
-    "send": "the send shortcut",
 }
 
 
@@ -163,9 +160,7 @@ def _empty_plates_html(session, return_to):
                  + f" and {esc(empty[-1])} have nothing on them")
     return (unplaced_html
             + f'<div class="unsaved-note"><p>{which}. An empty plate '
-            "gives the slicer nothing to slice, and when the project "
-            "is opened in the slicer to send, its Slice and Send keys "
-            "can land on that plate so the job cannot be sent. "
+            "gives the slicer nothing to slice. "
             "Removing it moves the plates after it up a place.</p>"
             + _button_form("/project/remove-empty-plates",
                            "Remove the empty plates",
@@ -256,7 +251,7 @@ def render_setup(config, detected_exe, slicers, configured=False,
                  "action onward.</p>"
                  '<p><a href="/welcome">Run the setup wizard again</a> '
                  "- step by step for a printer, including installing "
-                 "the slicer and connecting the printer.</p>")
+                 "the slicer.</p>")
         finish = "Save settings"
     else:
         heading = "<h1>Welcome to Orca-Accessible-Wrapper - one-minute setup</h1>"
@@ -278,9 +273,9 @@ def render_setup(config, detected_exe, slicers, configured=False,
   </fieldset>
   <fieldset>
     <legend><h2>2. Where should print projects live?</h2></legend>
-    <p>This is the folder Orca-Accessible-Wrapper watches. When you save a project
-    from your slicer into it, Orca-Accessible-Wrapper notices and offers to open
-    it. The folder is created if it does not exist.</p>
+    <p>New projects are created in this folder, and the Open a project
+    page lists what is in it. The folder is created if it does not
+    exist.</p>
     <label for="projects_dir">Projects folder</label>
     <input type="text" id="projects_dir" name="projects_dir"
            value="{esc(projects_value)}" size="60" required>
@@ -321,8 +316,7 @@ def render_wizard_choose(printers, current="", configured=False, msg=None):
     body = f"""
 <h1>Welcome to Orca-Accessible-Wrapper - setup wizard</h1>
 <p>This wizard takes you through everything Orca-Accessible-Wrapper needs, one
-step per page: installing your slicer, connecting the printer where
-Orca-Accessible-Wrapper talks to it directly, and saving one first project. Each
+step per page: installing your slicer, and saving one first project. Each
 page says exactly what to do and has a button for the next step. It
 takes about ten minutes, most of it in the slicer's installer.</p>
 <form method="post" action="/welcome">
@@ -394,43 +388,6 @@ is fine for almost everyone.</p>
 <button class="primary" id="wizard-next">Save and go to the next
 step</button>
 </form>"""
-    elif kind == "network":
-        key_html = ""
-        if v.get("needs_key"):
-            key_html = f"""
-<div class="setting-row">
-  <label for="wizard-key">{esc(v.get('key_label', 'Password'))}</label>
-  <input type="text" id="wizard-key" name="key"
-         value="{esc(v.get('key', ''))}" size="20"
-         aria-describedby="wizard-key-help" autocomplete="off">
-  <p class="hint" id="wizard-key-help">{esc(v.get('key_help', ''))}</p>
-</div>"""
-        found = v.get("found_note", "")
-        action = f"""
-<p>Orca-Accessible-Wrapper sends prints to this printer itself, over your home
-network, and reads its progress aloud. For that it needs the printer's
-address{' and its PrusaLink password' if v.get('needs_key') else ''}.
-The printer must be switched on and on the same network as this
-computer.</p>
-{f'<p>{esc(found)}</p>' if found else ''}
-<form method="post" action="/welcome/{number}">
-<input type="hidden" name="action" value="network">
-<div class="setting-row">
-  <label for="wizard-ip">Printer address</label>
-  <input type="text" id="wizard-ip" name="ip"
-         value="{esc(v.get('ip', ''))}" size="30"
-         aria-describedby="wizard-ip-help">
-  <p class="hint" id="wizard-ip-help">Four numbers with dots, as the
-  printer's screen shows it under its network settings, or the
-  printer's network name.</p>
-</div>
-{key_html}
-<button class="primary" id="wizard-test">Test the connection and
-save</button>
-</form>
-<p>Printer not at hand right now? Skip this step: Orca-Accessible-Wrapper asks for
-the address at the first send, or under Control the printer.</p>
-{_wizard_button(number, 'skip', 'Skip this step for now', button_id='wizard-skip')}"""
     elif kind == "project":
         found = v.get("projects") or []
         if found:
@@ -448,7 +405,6 @@ the address at the first send, or under Control the printer.</p>
         action = f"""
 {found_html}
 <div class="actions">
-{_wizard_button(number, 'launch', 'Open ' + v.get('slicer_name', 'the slicer') + ' now', button_id='wizard-launch')}
 {_wizard_button(number, 'check', 'Check the projects folder', button_id='wizard-check')}
 {_wizard_button(number, 'next', 'Done - next step', cls='primary', button_id='wizard-next')}
 </div>"""
@@ -459,8 +415,7 @@ the address at the first send, or under Control the printer.</p>
 <h2>What Orca-Accessible-Wrapper found</h2>
 <ul>{checks}</ul>
 <p>Anything still missing can be finished later: Settings changes the
-folder and the slicer, Control the printer sets the printer's address,
-and this wizard runs again from Help and tour.</p>
+folder and the slicer, and this wizard runs again from Help and tour.</p>
 {_wizard_button(number, 'finish', 'Finish setup', cls='primary', button_id='wizard-finish')}"""
     else:
         action = _wizard_button(number, "next", "Done - next step",
@@ -479,22 +434,8 @@ of {total}.</p>
     return page(f"Setup wizard, step {number} of {total}", body, msg=msg)
 
 
-def render_home(config, recents, msg=None, slicer_name="your slicer",
-                printer=False, control=False):
-    """Screen 2 - home. recents: list of (path, display_line);
-    printer: the active
-    slicer's printer can be asked directly (the Printer status page
-    is offered, so a running print can be followed after a restart)."""
-    printer_html = (
-        '<li><a href="/printer"><strong>Printer status</strong> What your '
-        "printer is doing right now - progress and time left of a running "
-        "print, read again every half minute.</a></li>") if printer else ""
-    if control:
-        printer_html += (
-            '<li><a href="/printer/control"><strong>Control the printer'
-            "</strong> Preheat, load and unload filament, move and home, "
-            "calibrate, pause or stop a print, and the files on its USB "
-            "drive - from here, nothing on its touchscreen.</a></li>")
+def render_home(config, recents, msg=None, slicer_name="your slicer"):
+    """Screen 2 - home. recents: list of (path, display_line)."""
     recent_html = ""
     if recents:
         items = "".join(
@@ -511,8 +452,8 @@ def render_home(config, recents, msg=None, slicer_name="your slicer",
 <div class="hero">
 <h1>Orca-Accessible-Wrapper</h1>
 <p>Your accessible slicer. Print jobs are created, edited and sliced
-right here; the slicer's own window is only needed for the final send
-to the printer.</p>
+right here, ending in a G-code file for your printer. Getting that file
+to the printer is up to you.</p>
 <p>Active slicer: <strong>{esc(slicer_name)}</strong> - changeable
 any time under <a href="/setup">Settings</a>.</p>
 <h2>Start</h2>
@@ -524,13 +465,12 @@ any time under <a href="/setup">Settings</a>.</p>
 {recent_html}
 <h2>More</h2>
 <ul class="link-cards">
-{printer_html}<li><a href="/tour"><strong>Help and tour</strong> How Orca-Accessible-Wrapper
+<li><a href="/tour"><strong>Help and tour</strong> How Orca-Accessible-Wrapper
 works and how to move around it - read it any time.</a></li>
 <li><a href="/setup"><strong>Settings</strong> Change your slicer,
 projects folder or slicer path at any time.</a></li>
 <li><a href="/welcome"><strong>Setup wizard</strong> Step by step for
-a printer: the slicer, the printer's connection and a first
-project.</a></li>
+a printer: the slicer and a first project.</a></li>
 <li><a href="/diagnostics"><strong>Diagnostics</strong> What
 Orca-Accessible-Wrapper has been doing, for when something seems off.</a></li>
 <li><a href="/limits"><strong>What Orca-Accessible-Wrapper cannot edit</strong>
@@ -618,7 +558,7 @@ setting in it - layer height, walls, infill, supports, filaments,
 where each object sits - can be read and changed as text. Orca-Accessible-Wrapper
 shows all of that as ordinary web-style pages that screen readers
 read, slices the project with {esc(slicer_name)}'s own slicing engine,
-and sends the result to your printer. {esc(slicer_name)} must be
+and gives you the G-code file to print. {esc(slicer_name)} must be
 installed; Orca-Accessible-Wrapper never replaces its engine, only its screens.</p>
 
 <h2 id="tour-flow">How a print job flows</h2>
@@ -630,18 +570,14 @@ project file</strong> you saved earlier.</li>
 <li><strong>Edit</strong> on the tabs - quality, strength, supports,
 adhesion, filaments, placement, everything. Changes are staged first
 and saved together, with a backup of the file you started from.</li>
-<li><strong>Slice now</strong> on the Slice and send page. Warnings
+<li><strong>Slice now</strong> on the Slice page. Warnings
 you would want to hear come first, in words; then the slice runs and
 the report tells you the print time, the filament used, and anything
 the engine complained about. A layer-by-layer preview is one link
 away.</li>
-<li><strong>Send</strong>: straight to the printer over your own
-network where the printer supports it, or to a USB drive with one
-button, or hand the project to {esc(slicer_name)} and press its own
-send shortcut - Orca-Accessible-Wrapper tells you which keys at that moment.</li>
-<li><strong>Print</strong>. When a printer is reached over the
-network, the Printer page reads progress aloud every half minute and
-announces the end.</li>
+<li><strong>Download the G-code</strong> from the report, and take it to
+the printer the way you like - a memory card, a USB drive, or the
+printer's own software. Orca-Accessible-Wrapper does not talk to printers.</li>
 </ol>
 
 <h2 id="tour-navigation">Moving around with a screen reader</h2>
@@ -681,16 +617,14 @@ the links below.</li>
 <li><strong>Start a new print job</strong> - printer choice and the
 model file, then straight into the editor.</li>
 <li><strong>Open a project file</strong> - the projects folder
-Orca-Accessible-Wrapper watches, newest first, plus any path you type.</li>
+newest first, plus any path you type.</li>
 <li><strong>Settings</strong> - which slicer, which projects folder,
 where the slicer program is. Nothing here is set in stone.</li>
 <li><strong>Setup wizard</strong> - step by step for a printer: the
-slicer, the printer's connection, a first project. Run it again for
+slicer, a first project. Run it again for
 each new printer.</li>
-<li><strong>Slice and send</strong> - reached from the editor's bottom
-bar: the warnings, Slice now, the report, the send buttons.</li>
-<li><strong>Printer</strong> - progress of a running print reached over
-the network.</li>
+<li><strong>Slice</strong> - reached from the editor's bottom bar: the
+warnings, Slice now, the report, the G-code download.</li>
 <li><strong>Diagnostics</strong> - a dated log of what Orca-Accessible-Wrapper did,
 with the technical details of any error, ready to paste into a bug
 report.</li>
@@ -719,8 +653,8 @@ untouched.</p>
 a failed verification restores the original byte for byte.</li>
 <li>If the file changes on disk behind Orca-Accessible-Wrapper's back (the slicer
 saved it), saving pauses and a reload button appears.</li>
-<li>Nothing leaves your computer. Orca-Accessible-Wrapper talks only to itself
-and, when you press send, to your own printer.</li>
+<li>Orca-Accessible-Wrapper sends nothing anywhere: it contacts no website
+and no printer.</li>
 </ul>
 
 <h2 id="tour-trouble">When something seems off</h2>
@@ -739,30 +673,22 @@ again from here too: <a href="/welcome">Run the setup wizard</a>.</p>
     return page("Help and tour", body, msg=msg)
 
 
-def render_start(slicer_name, known, current_printer, matches=None,
-                 search="", msg=None, texts=None,
-                 model_file_available=True):
-    """Screen 3a - printer choice + explainer before launching the slicer.
+def render_start(slicer_name, known, matches=None, search="", msg=None,
+                 texts=None, model_file_available=True):
+    """Screen 3 - the new job: which printer, which model file.
 
-    known: the user's own printers (learned from use, a short list);
-    current_printer: the one the slicer would open with today, always
-    preselected so doing nothing keeps everything as it is. matches:
-    results for the search field, for the rare day a new printer model
-    is needed - the full library list was overwhelming as radios or a
-    select (Edis, 2026-08-26).
+    known: the user's own printers (learned from use, a short list).
+    matches: results for the search field, for the rare day a new
+    printer model is needed - the full library list was overwhelming
+    as radios or a select (Edis, 2026-08-26).
     """
-    def radio(name, note=""):
-        checked = " checked" if name == current_printer else ""
+    def radio(name):
+        checked = " checked" if [name] == list(known) else ""
         return (f'<label class="radio-row"><input type="radio" '
                 f'name="printer" value="{esc(name)}"{checked}> '
-                f"{esc(name)}{esc(note)}</label>")
+                f"{esc(name)}</label>")
 
-    choices = list(known)
-    if current_printer and current_printer not in choices:
-        choices.insert(0, current_printer)
-    radios = "".join(
-        radio(name, " (current)" if name == current_printer else "")
-        for name in choices)
+    radios = "".join(radio(name) for name in known)
 
     if matches is None:
         results = ""
@@ -773,19 +699,15 @@ def render_start(slicer_name, known, current_printer, matches=None,
         results = (f"<h3>Search results</h3><p>No printer matched "
                    f"{esc(search)}.</p>")
 
-    if choices or matches is not None:
+    if known or matches is not None:
         printer_field = f"""
 <fieldset>
   <legend>Which printer is this job for?</legend>
   {radios}
   {results}
 </fieldset>
-<p class="help">Orca-Accessible-Wrapper sets {esc(slicer_name)} to this printer
-before opening it: the machine, the print profile and filament presets
-(switched to that printer's versions), and the Device page's selected
-printer, so the saved project starts out right. Keep the current one
-and nothing is touched. A printer picked from a search joins this
-short list for next time.</p>
+<p class="help">A printer picked from a search joins this short list
+for next time.</p>
 """
     else:
         # An empty short list must say so, never just vanish (Edis,
@@ -809,91 +731,38 @@ short list for next time.</p>
   <button>Search printers</button></p>
 </form>"""
     if model_file_available:
-        model_file_html = f"""
-<h2>Start from a model file</h2>
+        form = f"""
+<form method="post" action="/new-job">
+{printer_field}
+<h2>The model file</h2>
 <p>Give Orca-Accessible-Wrapper your model (an STL, STEP or OBJ file) and it
-creates the project itself - no slicer window, nothing to import by
-hand. The new project opens right here, built on the settings of your
-newest saved project for that printer.</p>
+creates the project itself and opens it right here.</p>
 <div class="setting-row">
   <label for="model-path">Full path to the model file</label>
   <input type="text" id="model-path" name="model_path" size="70">
   {browse_button("model-path", "model", "the model file")}
 </div>
-<button class="primary" formaction="/new-job" id="btn-new-job">Create
-the project and open it</button>
-<h2>Or create the project in {esc(slicer_name)}</h2>
-<p>The first job for a brand-new printer starts this way (Orca-Accessible-Wrapper
-needs one saved project to build on), and it also covers model formats
-the engine cannot import. What happens:</p>"""
+<button class="primary" id="btn-new-job">Create the project and open
+it</button>
+</form>"""
     else:
-        model_file_html = f"""
-<h2>Create the project in {esc(slicer_name)}</h2>
+        form = f"""
 <p>Starting straight from a model file is not available for
 {esc(slicer_name)} - its engine crashes when handed a raw model file
-(a bug in the slicer itself). Import the model in its window once and
-save the project; everything after that, including slicing, happens
-here. What happens:</p>"""
+(a bug in the slicer itself). Import the model in {esc(slicer_name)}
+(<kbd>{esc(_shortcut(texts, 'import'))}</kbd>), save the project into
+your projects folder
+(<kbd>{esc(_shortcut(texts, 'save_project_as'))}</kbd>), then
+<a href="/files">open it here</a>. Everything after that, including
+slicing, happens here.</p>"""
+        search_form = ""
     body = f"""
 <h1>Start a new print job</h1>
-<form method="post" action="/start">
-{printer_field}
-{model_file_html}
-<ol>
-  <li>{esc(slicer_name)} starts. It can take a while to appear,
-      depending on your computer - check with <kbd>Alt+Tab</kbd> now and
-      then until its window is there. Orca-Accessible-Wrapper keeps watching the
-      whole time, so there is no hurry.</li>
-  <li>In the slicer, press <kbd>{esc(_shortcut(texts, 'import'))}</kbd>
-      and choose your model file
-      (STL, STEP, OBJ and more). That dialog is an ordinary Windows
-      dialog and works with your screen reader.</li>
-  <li>Press <kbd>{esc(_shortcut(texts, 'save_project_as'))}</kbd>
-      (Save project as) and save the
-      project into your Orca-Accessible-Wrapper
-      projects folder. Also an ordinary dialog.</li>
-  <li>The moment the file is saved, Orca-Accessible-Wrapper notices it and asks
-      whether to open it - nothing opens without your say-so. Everything
-      else happens here. You can then simply close {esc(slicer_name)} -
-      Orca-Accessible-Wrapper reopens it for you at slicing time, with this project
-      loaded.</li>
-</ol>
-<p><strong>Do not slice yet.</strong> Settings are chosen in Orca-Accessible-Wrapper
-first; slicing comes at the end.</p>
-<button id="btn-open-slicer-start">OK, open the slicer</button>
-</form>
+{form}
 {search_form}
 <p><a class="button" href="/">Cancel</a></p>
 """
     return page("Start a new print job", body, msg=msg)
-
-
-def render_waiting(projects_dir, msg=None, texts=None):
-    """Screen 3b - watching the projects folder. The one JS-driven page."""
-    body = f"""
-<h1>Waiting for your saved project</h1>
-<p>The slicer is starting - this can take a while depending on your
-computer. Check with <kbd>Alt+Tab</kbd> until its window appears; there
-is no hurry, Orca-Accessible-Wrapper keeps watching. Then, in the slicer:</p>
-<ol>
-  <li>Press <kbd>{esc(_shortcut(texts, 'import'))}</kbd> and choose
-      your model.</li>
-  <li>Press <kbd>{esc(_shortcut(texts, 'save_project_as'))}</kbd>
-      (Save project as) and save the
-      project into:
-      <strong>{esc(projects_dir)}</strong></li>
-</ol>
-<p>After the save you can close the slicer if you like - Orca-Accessible-Wrapper
-opens it again for you at slicing time, with this project loaded.</p>
-<p id="watch-line" aria-live="polite">Watching the projects folder.
-Nothing saved yet.</p>
-<p><a class="button primary" id="open-found-link" href="/open-found"
-      hidden>Open the found project</a></p>
-<p><a class="button" href="/files">Open a different project file
-instead</a></p>
-<p><a class="button" href="/">Cancel and go home</a></p>
-"""
-    return page("Waiting for your saved project", body, msg=msg)
 
 
 def render_files(projects_dir, files, msg=None):
@@ -1001,8 +870,7 @@ def _bottom_bar(session, return_to="/project/review"):
     <button class="primary" id="btn-save-all"{save_note}>Save all
     changes</button>
   </form>
-  <a class="button" id="nav-send" href="/project/send">Slice and
-    send</a>
+  <a class="button" id="nav-slice" href="/project/slice">Slice</a>
   {_button_form('/project/close', 'Close project')}
 </div>"""
 
@@ -1239,7 +1107,7 @@ def _object_filament_html(session):
 
     This is THE answer to "print my model with filament 3" - the
     numbers are the project's filament list, NOT the AMS slots: the
-    slicer's send window decides which AMS slot feeds each filament
+    printer decides at print time which AMS slot feeds each filament
     (a user's only filament, in AMS Lite slot 3, read as "slot 1"
     here - 2026-11). They line up only after syncing AMS in the
     slicer. Shared by the
@@ -1270,9 +1138,8 @@ def _object_filament_html(session):
     return ("<h3>Which filament prints each object</h3>"
             "<p class='hint'>Filament numbers are the project's own "
             "filament list, not the AMS slots. Which AMS slot feeds "
-            "each filament is chosen in the slicer's send window, "
-            "which matches them by type and colour - a project with "
-            "one filament prints it from whichever slot holds it. "
+            "each filament is decided when the print is started, not "
+            "here. "
             "After syncing AMS in the slicer the list follows the AMS "
             "order, so filament 3 here is then AMS slot 3.</p>"
             + "".join(rows))
@@ -2815,13 +2682,12 @@ def _shown_value(v):
     return str(v)
 
 
-def render_send(session, slicer_name, blocked_by_pending, msg=None,
-                texts=None, warnings=None):
-    """Screen 5 - slice and send (or refuse politely with unsaved changes).
+def render_slice(session, slicer_name, blocked_by_pending, msg=None,
+                 warnings=None):
+    """Screen 5 - slice (or refuse politely with unsaved changes).
 
-    Since Phase II the primary path slices right here: Orca-Accessible-Wrapper runs
-    the slicer's engine invisibly and reads the result back in words.
-    Opening the slicer's own window remains as the second path.
+    Orca-Accessible-Wrapper runs the slicer's engine invisibly and reads the
+    result back in words.
 
     warnings: the pre-flight list (preflight.warnings), spoken ABOVE
     the Slice now button so a doomed job is heard about before the
@@ -2859,41 +2725,28 @@ file yet. Save them first, then slice.</p>
         plate_field = ("<fieldset><legend>Which plate to slice"
                        "</legend>" + "".join(rows)
                        + "<p>One plate on its own gives a printable "
-                       "file holding only that plate, so it is the one "
-                       "that gets sent.</p></fieldset>")
+                       "file holding only that plate.</p></fieldset>")
     body = f"""
-<h1>Slice and send</h1>
+<h1>Slice</h1>
 <p>Your project is saved and verified, with your settings inside the
 file.</p>
 {_preflight_html(warnings)}
-{_empty_plates_html(session, "/project/send")}
-<h2>Slice here in Orca-Accessible-Wrapper</h2>
+{_empty_plates_html(session, "/project/slice")}
+<h2>Slice this project</h2>
 <p>Orca-Accessible-Wrapper runs {esc(slicer_name)}'s slicing engine invisibly and
 reads the result back to you in words: print time, filament use,
-warnings - plus a printable file, ready to send.</p>
+warnings - plus the G-code file to print.</p>
 <form method="post" action="/project/slice">
   {plate_field}
   <button class="primary" id="btn-slice-now">Slice now</button>
 </form>
-<h2>Or slice in {esc(slicer_name)} itself</h2>
-<p>{texts.slice_and_send_html(esc(slicer_name))
-    if texts is not None and hasattr(texts, 'slice_and_send_html')
-    else esc(slicer_name) + ' opens with this project; slice and send '
-    'from there.'}</p>
-{f'''<p>This project has {len(plates)} build plates. Going this way,
-{esc(slicer_name)} slices the plate selected there - choose the plate
-in the slicer before pressing {esc(_shortcut(texts, 'slice'))}.</p>'''
- if len(plates) > 1 else ''}
-<form method="post" action="/project/send">
-  <button id="btn-open-slicer">Open in {esc(slicer_name)}</button>
-</form>
 <p><a class="button" href="/project/quality">Back to editing</a></p>
 """
-    return page("Slice and send", body, msg=msg, project=session.path.name)
+    return page("Slice", body, msg=msg, project=session.path.name)
 
 
 def _preflight_html(warnings):
-    """The 'Warnings before slicing' section of the send page."""
+    """The 'Warnings before slicing' section of the Slice page."""
     if warnings is None:
         return ""
     if not warnings:
@@ -2962,26 +2815,18 @@ by itself and opens the project when it is built.</p>
     return page("Building the project", body, msg=msg)
 
 
-def render_slice_report(session, job, slicer_name, msg=None,
-                        texts=None, lan=None, drives=None):
+def render_slice_report(session, job, slicer_name, msg=None, plates=()):
     """The slice report - the headline feature no other slicer has.
 
     Success: print time, filament use and cost, per-feature breakdown,
-    warnings, and where the printable file lives - all in words.
+    warnings, and the G-code to download - all in words.
     Failure: the engine's own message quoted, and the reassurance that
     the project file is untouched.
 
-    The send paths, in order (rebuilt 2026-09-07 after Edis's first
-    Prusa run dead-ended in PrusaSlicer's G-code viewer): straight to
-    the printer over LAN when the backend can (lan: ip, and for
-    PrusaLink the key too); a copy to a USB drive (drives: what
-    Windows sees right now) or any folder; the slicer's own window -
-    with the PROJECT, not the sliced file, when the slicer would only
-    open a viewer (texts.SLICED_OPENS_VIEWER); File Explorer with the
-    file selected.
+    plates: the plate numbers the printable file has G-code for.
     """
     back = """
-<p><a class="button" href="/project/send">Back to Slice and send</a>
+<p><a class="button" href="/project/slice">Back to the Slice page</a>
 <a class="button" href="/project/quality">Back to editing</a></p>"""
 
     if job.status == "cancelled":
@@ -3081,111 +2926,19 @@ page</a>.</p>
 
     out = job.output_file()
     out_path = esc(str(out)) if out else "(missing)"
-    # Direct LAN send, for backends that can talk to the printer
-    # itself (the K series, the Core One over PrusaLink). Deliberately
-    # the FIRST offer: no slicer window at all. The plate-empty
-    # confirmation mirrors the slicer's own safety dialog, in
-    # accessible form.
-    lan_html = ""
-    if lan is not None:
-        key_html = ""
-        if lan.get("needs_key"):
-            key_html = f"""
-  <div class="setting-row">
-    <label for="printer-key">{esc(lan.get('key_label', 'Password'))}
-    <span class="hint">{esc(lan.get('key_help', ''))}</span></label>
-    <input type="text" id="printer-key" name="key"
-           autocomplete="off" spellcheck="false"
-           value="{esc(lan.get('key', ''))}">
-  </div>"""
-        lan_html = f"""
-<h3>Straight to the printer - no slicer window</h3>
-{('<p class="unsaved-note"><strong>' + esc(lan['warning']) + '</strong></p>') if lan.get('warning') else ''}
-<p>Orca-Accessible-Wrapper uploads the sliced job to the printer over your own
-network and starts it. First the same safety check the slicer's
-dialog makes: check with your hands that the build plate is EMPTY -
-a leftover print on the plate can wreck the printer.</p>
-<form method="post" action="/project/send-lan">
-  <div class="setting-row">
-    <label for="printer-ip">The printer's address or name (found by
-    itself from the slicer's own records when possible - only type
-    one if the field is empty; both are on the printer's screen
-    under its network settings, the name followed by .local, for
-    example prusa-core-one.local)</label>
-    <input type="text" id="printer-ip" name="ip"
-           value="{esc(lan.get('ip', ''))}">
-  </div>{key_html}
-  <label class="radio-row"><input type="checkbox" name="plate_empty"
-    value="yes"> I checked: the build plate is empty</label>
-  <p><button class="primary" id="btn-send-lan">Upload to the printer
-  and start the print</button></p>
-</form>
-<p><a class="button" href="/printer">Check the printer's status</a></p>"""
-
-    # The USB drive: the path every printer has. The drives Windows
-    # sees right now are offered as radio buttons; a typed folder
-    # covers a drive that reports as fixed, or any other place.
-    drive_rows = "".join(
-        f'<label class="radio-row"><input type="radio" name="drive" '
-        f'value="{esc(d["path"])}"'
-        + (" checked" if i == 0 else "")
-        + f"> {esc(d['text'])}</label>"
-        for i, d in enumerate(drives or []))
-    if drive_rows:
-        drives_html = (f"<fieldset><legend>USB drives plugged in right "
-                       f"now</legend>{drive_rows}</fieldset>")
-    else:
-        drives_html = ("<p>No USB drive is plugged in right now. Plug "
-                       "one in, then <a href=\"/project/slice-report\">"
-                       "reload this page</a> to see it listed - or type "
-                       "a folder below.</p>")
-    usb_note = (texts.usb_copy_html(esc(slicer_name))
-                if texts is not None and hasattr(texts, "usb_copy_html")
-                else "The file is complete and printable as it is.")
-    usb_html = f"""
-<h3>{'Or copy' if lan is not None else 'Copy'} it to a USB drive</h3>
-<p>Orca-Accessible-Wrapper copies the printable file to the drive you choose and
-checks the copy. {usb_note}</p>
-<form method="post" action="/project/copy-usb">
-  {drives_html}
-  <div class="setting-row">
-    <label for="copy-folder">Or a folder to copy to (a drive letter
-    such as E: works too)</label>
-    <input type="text" id="copy-folder" name="folder" value="">
-    {browse_button("copy-folder", "folder", "the folder")}
-  </div>
-  <p><button class="primary" id="btn-copy-usb">Copy the file
-  there</button></p>
-</form>"""
-
-    # The slicer's own window. When the slicer would open the sliced
-    # file in a viewer that cannot send (PrusaSlicer), the project is
-    # handed over instead and the viewer is a demoted "look only".
-    opens_viewer = bool(getattr(texts, "SLICED_OPENS_VIEWER", False))
-    sliced_note = (texts.send_sliced_html(esc(slicer_name))
-                   if texts is not None and hasattr(texts, 'send_sliced_html')
-                   else esc(slicer_name) + ' opens it with everything '
-                   'already set.')
-    if opens_viewer:
-        slicer_html = f"""
-<h3>Or send through {esc(slicer_name)}</h3>
-<p>{sliced_note}</p>
-<form method="post" action="/project/send">
-  <button id="btn-open-slicer">Open the project in {esc(slicer_name)}
-  to slice and send there</button>
-</form>
-<form method="post" action="/project/send-sliced">
-  <button id="btn-send-sliced">Only look: open the sliced file in
-  {esc(slicer_name)}'s G-code viewer (it cannot send)</button>
-</form>"""
-    else:
-        slicer_html = f"""
-<h3>Or send through {esc(slicer_name)}</h3>
-<form method="post" action="/project/send-sliced">
-  <button class="primary" id="btn-send-sliced">Open the sliced file in
-  {esc(slicer_name)} to send</button>
-</form>
-<p>{sliced_note}</p>"""
+    # The G-code, one link per plate; then the engine's own file when
+    # it is a container (.gcode.3mf) rather than the G-code itself.
+    links = "".join(
+        f'<p><a class="button primary" id="download-gcode-{esc(p)}" '
+        f'href="/project/gcode?plate={esc(p)}">Download the G-code'
+        + (f" for plate {esc(p)}" if len(plates) > 1 else "")
+        + "</a></p>" for p in plates)
+    if out and out.suffix.lower() == ".3mf":
+        links += ("""
+<p><a class="button" id="download-sliced" href="/project/sliced-file">Download as a .gcode.3mf file</a></p>
+<p class="hint">The .gcode.3mf file is the same print packed together
+with its preview pictures and filament details. Bambu Lab printers and
+their software use this kind of file.</p>""")
     body = f"""
 <h1>Sliced and ready to print</h1>
 <p>{esc(session.path.name)} sliced without errors, in
@@ -3202,15 +2955,10 @@ checks the copy. {usb_note}</p>
 <h2>Look at the sliced result</h2>
 <p><a class="button" href="/project/preview">Sliced preview - the
 print layer by layer, in words and as a picture</a></p>
-<h2>Send it to the printer</h2>
-<p>The printable file is ready:</p>
-<p><strong>{out_path}</strong></p>
-<form method="post" action="/project/show-sliced">
-  <button id="btn-show-sliced">Show the file in File Explorer</button>
-</form>
-{lan_html}
-{usb_html}
-{slicer_html}
+<h2 id="gcode">The G-code</h2>
+{links}
+<p>The sliced file is also on the computer running
+Orca-Accessible-Wrapper, at: <strong>{out_path}</strong></p>
 <p class="hint">Each slice gets its own folder under the project's
 sliced folder; the newest {engine_driver.KEEP_RUNS} are kept.</p>
 {back}"""
@@ -3393,716 +3141,3 @@ The picture further down is a mirror of these facts, nothing more.
     return page(f"Sliced preview - {session.path.name}", body, msg=msg,
                 project=session.path.name, wide=True,
                 scripts=("three.min.js", "preview.js"))
-
-
-def render_printer_status(lines, ip, msg=None, live=False, control=False):
-    """What the printer itself reports, read over the network.
-
-    live: a job is running (or paused, or the printer is busy), so
-    the page keeps watching: app.js asks /api/printer every half
-    minute, refreshes the list, reads a short progress line into the
-    polite live region, and when the job ends puts "The print has
-    finished." (or stopped) into an alert region and stops. Without
-    JavaScript the "Check again" link does the same by hand.
-    """
-    items = "".join(f"<li>{esc(line)}</li>" for line in lines)
-    control_html = ""
-    if control:
-        control_html = ('<p><a class="button" href="/printer/control">'
-                        "Control the printer - preheat, filament, moves, "
-                        "calibration</a> <a class=\"button\" "
-                        'href="/printer/files">Files on the printer</a>'
-                        "</p>\n")
-    watch = ""
-    if live:
-        watch = """
-<p id="printer-line" aria-live="polite" data-printer-poll="30">This page
-asks the printer again every 30 seconds while the job runs and reads
-the progress aloud. When the print ends, it says so.</p>
-<p id="printer-alert" role="alert"></p>"""
-    body = f"""
-<h1>Printer status</h1>
-<p>Read straight from the printer at {esc(ip)} over your own
-network - nothing leaves the house.</p>
-<ul class="summary" id="printer-lines">{items}</ul>
-{watch}
-<p><a class="button primary" href="/printer">Check again</a></p>
-{control_html}<p><a class="button" href="/project/slice-report">Back to the slice
-report</a></p>
-<p><a class="button" href="/">Home</a></p>
-"""
-    return page("Printer status", body, msg=msg)
-
-
-def render_handoff(session, slicer_name, when, second_window=False,
-                   sliced_name=None, texts=None, device=None):
-    """After launching the slicer: the quiet iteration-loop screen.
-
-    second_window: the slicer was already open when this send happened.
-    Observed with real Studio (check 6, 2026-08-31): the send opens a
-    SECOND window with the fresh file while the old window keeps
-    showing the previous version - so warn before anything is sliced.
-
-    sliced_name: an already-sliced .gcode.3mf was handed over instead
-    of the editable project - only the send keystroke remains.
-
-    device: what the send did about the slicer's Device-page printer,
-    or None when nothing was needed - a dict with "state" ("switched":
-    the slicer was closed and its saved selection was moved to the
-    project's printer; "kept": it could not be moved, so the send
-    window will name the wrong printer), "printer" (the project's,
-    "Bambu Lab H2C") and "other" (the one the page is on, or "").
-    """
-    name = esc(slicer_name)
-
-    def text_or(fn_name, fallback="", *args):
-        fn = getattr(texts, fn_name, None) if texts is not None else None
-        return fn(name, *args) if fn else fallback
-
-    device_note = ""
-    if device:
-        printer = esc(device.get("printer", ""))
-        other = esc(device.get("other", ""))
-        if device.get("state") == "switched":
-            device_note = ("<p>" + text_or(
-                "device_switched_html",
-                f"Before {name} opened, Orca-Accessible-Wrapper switched its "
-                f"printer to the {printer}.", printer) + "</p>")
-        else:
-            device_note = ('<p class="unsaved-note">' + text_or(
-                "device_kept_html",
-                f"{name} still has "
-                + (f"the {other}" if other else "another printer")
-                + f" selected, not the {printer} this project is for - "
-                f"pick the {printer} there before sending.",
-                printer, other) + "</p>")
-
-    second_note = ""
-    if second_window:
-        second_note = ('<p class="unsaved-note">'
-                       + text_or("second_window_html",
-                                 f"{name} was already open, so this "
-                                 "opened a second window with the "
-                                 "fresh file; close the old one.")
-                       + "</p>")
-    waiting_line = ("The slicer can take a while to appear - check "
-                    "with <kbd>Alt+Tab</kbd> until its window is "
-                    "there.")
-    if sliced_name:
-        opened = (f"<p>Opened the sliced file {esc(sliced_name)} in "
-                  f"{name} at {esc(when)}. {waiting_line} "
-                  + text_or("handoff_sliced_html") + "</p>")
-    else:
-        opened = (f"<p>Opened {esc(session.path.name)} in {name} at "
-                  f"{esc(when)}. {waiting_line} "
-                  + text_or("handoff_project_html") + "</p>")
-    body = f"""
-<h1>Project handed to {esc(slicer_name)}</h1>{second_note}{device_note}{opened}
-<p>If the print needs another tweak afterwards, come straight back:</p>
-<p><a class="button primary" href="/project/quality">Edit this project
-again</a></p>
-<p><a class="button" href="/">Home</a></p>
-"""
-    return page("Handed to the slicer", body, project=session.path.name)
-
-
-def render_send_device_question(session, slicer_name, printer, other,
-                                sliced=False, msg=None, texts=None):
-    """A send that needs the slicer's Device page switched while the
-    slicer is running: the switch only takes while it is closed, so
-    ask - close it and switch, or open anyway and pick the printer by
-    hand in the send window. Same shape as the other question pages:
-    the recommended action first and focused, so Enter takes it.
-
-    printer / other: model names ("Bambu Lab H2C"); other may be "".
-    sliced: the sliced file is what is being sent (the forms post to
-    send-sliced and the way back is the slice report).
-    """
-    name = esc(slicer_name)
-    action = "/project/send-sliced" if sliced else "/project/send"
-    back = ("/project/slice-report" if sliced else "/project/send")
-    back_words = "the slice report" if sliced else "Slice and send"
-    fn = getattr(texts, "device_question_html", None) if texts else None
-    if fn:
-        explain = fn(name, esc(printer), esc(other))
-    else:
-        on_now = f"the {esc(other)}" if other else "another printer"
-        explain = (f"<p>This project is for the {esc(printer)}, but "
-                   f"{name} is already open with {on_now} selected. "
-                   f"Orca-Accessible-Wrapper can only change that while {name} is "
-                   f"closed. Close {name} first (<kbd>Alt+Tab</kbd> to "
-                   "its window, then <kbd>Alt+F4</kbd>), then press the "
-                   "first button.</p>")
-    body = f"""
-<h1>Which printer is {name} on?</h1>
-{explain}
-<form method="post" action="{action}">
-  <input type="hidden" name="device" value="switch">
-  <p><button class="primary" autofocus>{name} is closed now - switch
-  it to the {esc(printer)} and open the file</button></p>
-</form>
-<form method="post" action="{action}">
-  <input type="hidden" name="device" value="keep">
-  <p><button>Open the file anyway - I will pick the {esc(printer)} in
-  the send window myself</button></p>
-</form>
-<p><a class="button" href="{back}">Back to {back_words}</a></p>
-"""
-    return page("Which printer - " + session.path.name, body, msg=msg,
-                project=session.path.name)
-
-
-# ------------------------------------------------- printer control
-#
-# The Prusa Accessible Control program's window as Orca-Accessible-Wrapper pages
-# (2026-09-12): every action is a form button, every number a
-# labelled field, the running command's events a list the page
-# polls (app.js, /api/control) and reads into a live region.
-
-
-def _num_field(field_id, name, label, value="", hint=None,
-               required=False, decimal=True):
-    """One labelled field, a number unless decimal=False. Free text
-    on purpose (no type=number): screen readers read a text field's
-    value in full, and a typed comma is read as a decimal point by
-    the server."""
-    hint_html = f' <span class="hint">{esc(hint)}</span>' if hint else ""
-    mode = ' inputmode="decimal"' if decimal else ""
-    return (f'<div class="setting-row"><label for="{field_id}">'
-            f'{esc(label)}{hint_html}</label>'
-            f'<input type="text" id="{field_id}" name="{esc(name)}" '
-            f'value="{esc(str(value))}"{mode} size="8" '
-            f'autocomplete="off"{" required" if required else ""}></div>')
-
-
-def _action_form(action, label, fields_html="", cls="", note=None,
-                 button_id=None):
-    """One command as a form: its fields, then the button."""
-    note_html = f'<p class="hint">{esc(note)}</p>' if note else ""
-    ident = f' id="{esc(button_id)}"' if button_id else ""
-    cls_form = ("inline-form block" if 'class="setting-row"' in fields_html
-                else "inline-form")
-    return (f'<form method="post" action="/printer/control/{esc(action)}" '
-            f'class="{cls_form}">{fields_html}{note_html}'
-            f'<button class="{cls}"{ident}>{esc(label)}</button></form>')
-
-
-def _events_html(snapshot):
-    if not snapshot or not snapshot.get("events"):
-        return ""
-    items = "".join(
-        f'<li>{esc(e["when"])} {esc(e["message"])}</li>'
-        for e in snapshot["events"])
-    return f'<ol class="review-list" id="control-events">{items}</ol>'
-
-
-def render_printer_control(ip, key_known, needs_key, status_lines,
-                           status_error, snapshot, presets, snippets,
-                           limits, msg=None, key_label="Password",
-                           key_help="", features=None, mode="job",
-                           cfs=None, printer_name="the printer"):
-    """The control page: connection, the printer's state, the running
-    command, then the command sections - print job, preheat,
-    filament, move, temperature, calibration, settings, free G-code.
-
-    status_lines / status_error: one read of the printer at page
-    time (the error in words when it did not answer). snapshot: the
-    running or last command's snapshot(), or None. presets: the
-    preheat preset names; snippets: the ready-made command names;
-    limits: the printer's limits for the hints. features: the set of
-    actions this printer offers (printer_control.JOB_FEATURES or
-    DIRECT_FEATURES) - a form is only shown for an action in it, and
-    a section with nothing left is skipped. mode: "job" (the Core
-    One: each command is a tiny job file) or "direct" (the K series:
-    commands go straight over the WebSocket). cfs: the K series'
-    CFS boxes as creality_lan.cfs_info gives them, or None.
-    """
-    features = set(features if features is not None else
-                   printer_control_job_features())
-
-    def has(*actions):
-        return any(a in features for a in actions)
-
-    def only(action, html):
-        return html if action in features else ""
-
-    def lim(name):
-        lo, hi = limits.get(name, (0, 0))
-        return f"{lo:g} to {hi:g}"
-
-    direct = mode == "direct"
-
-    # -- connection
-    key_html = ""
-    if needs_key:
-        key_html = f"""
-  <div class="setting-row">
-    <label for="control-key">{esc(key_label)}
-    <span class="hint">{esc(key_help)}{' A password is remembered; leave the field empty to keep it.' if key_known else ''}</span></label>
-    <input type="text" id="control-key" name="key" autocomplete="off"
-           spellcheck="false" value="">
-  </div>"""
-    connection_html = f"""
-<h2>Connection</h2>
-<form method="post" action="/printer/connection">
-  <div class="setting-row">
-    <label for="control-ip">The printer's address or name <span
-    class="hint">Both are on the printer's screen under its network
-    settings; the name is typed followed by .local, for example
-    prusa-core-one.local. Remembered here once it works - by the
-    printer's name when it has one, so it is found again after your
-    router hands it a new address.</span></label>
-    <input type="text" id="control-ip" name="ip" value="{esc(ip)}"
-           autocomplete="off" spellcheck="false">
-  </div>{key_html}
-  <p><button class="primary">Save and test the connection</button></p>
-</form>"""
-
-    # -- the printer now
-    if status_error:
-        now_html = (f'<p class="unsaved-note"><strong>{esc(status_error)}'
-                    "</strong></p>")
-    else:
-        items = "".join(f"<li>{esc(line)}</li>" for line in status_lines)
-        now_html = f'<ul class="summary" id="printer-lines">{items}</ul>'
-
-    # -- the running or last command
-    running = bool(snapshot and snapshot.get("running"))
-    if snapshot:
-        head = ("Running now: " if running else "Last command: ") \
-            + snapshot["name"] + f" (started {snapshot['started_at']})"
-        watch = ""
-        if running:
-            knob = ("" if direct else " If the printer asks a question on "
-                    "its screen, press the knob on the printer.")
-            watch = f"""
-<p id="control-line" aria-live="polite" data-control-poll="2">This
-page follows the command every two seconds and reads each step
-aloud.{knob}</p>
-<p id="control-alert" role="alert"></p>"""
-        job_html = f"<h3>{esc(head)}</h3>{watch}{_events_html(snapshot)}"
-    else:
-        job_html = ('<p class="hint">No command has been sent since '
-                    "Orca-Accessible-Wrapper started.</p>")
-
-    preset_options = "".join(
-        f'<option value="{esc(p)}">{esc(p)}</option>' for p in presets)
-    snippet_options = "".join(
-        f'<option value="{esc(s)}">{esc(s)}</option>' for s in snippets)
-
-    # -- the print job now
-    job_controls = ""
-    if has("pause", "resume", "stop"):
-        reach = ("These reach a running print at once. Temperatures, "
-                 "fans, the light and the speed work mid-print too; "
-                 "moves and homing need an idle printer."
-                 if direct else
-                 "These reach a running print at once - the only things "
-                 "that do. Everything further down needs an idle "
-                 "printer.")
-        job_controls = f"""
-<h2>The print job now</h2>
-<p>{reach}</p>
-<div class="actions">
-{_action_form('pause', 'Pause the print', button_id='btn-pause')}
-{_action_form('resume', 'Resume the print')}
-<form method="post" action="/printer/control/stop" class="inline-form">
-  <label class="radio-row"><input type="checkbox" name="confirm"
-    value="yes"> I mean it: stop the running print</label>
-  <button>Stop the print</button></form>
-</div>
-{only('files', '<p><a href="/printer/files">Files on the printer - start, delete, upload</a></p>')}"""
-
-    # -- preheat
-    preheat_html = ""
-    if has("preheat", "preheat-custom", "cooldown"):
-        preheat_html = f"""
-<h2>Preheat</h2>
-<div class="actions">
-{only('preheat', f'''<form method="post" action="/printer/control/preheat" class="inline-form">
-  <div class="setting-row"><label for="preheat-preset">Preset</label>
-  <select id="preheat-preset" name="preset">{preset_options}</select></div>
-  <label class="radio-row"><input type="checkbox" name="nozzle_only"
-    value="yes"> Nozzle only, leave the bed cold</label>
-  <button class="primary" id="btn-preheat">Preheat with this preset</button>
-</form>''')}
-{only('preheat-custom', _action_form('preheat-custom', 'Preheat to these values',
-              _num_field('preheat-nozzle', 'nozzle', 'Nozzle, degrees', hint=lim('nozzle'), required=True)
-              + _num_field('preheat-bed', 'bed', 'Bed, degrees (empty: unchanged)', hint=lim('bed'))
-              + _num_field('preheat-chamber', 'chamber', 'Chamber, degrees (empty: unchanged)', hint=lim('chamber'))))}
-{only('cooldown', _action_form('cooldown', 'Cooldown - all heaters and the fan off', button_id='btn-cooldown'))}
-</div>"""
-
-    # -- filament
-    filament_html = ""
-    if has("load", "unload", "change", "purge", "autoload",
-           "load-no-prompts", "cfs", "extrude", "retract"):
-        if direct:
-            note = ("<p>Loading and retracting run the printer's own "
-                    "routines from the CFS or the external spool holder; "
-                    "the printer heats as it needs. Extrude and retract "
-                    "turn the extruder by a length, with a hot "
-                    "nozzle.</p>")
-        else:
-            note = ("<p>Load and unload run the printer's own routines, "
-                    "heated first so nothing asks about preheating. A "
-                    "load stops twice for the knob on the printer "
-                    '("filament detected" and after the purge); an '
-                    "unload finishes by itself. Every filament command "
-                    "ends with the nozzle heater off.</p>")
-        cfs_html = ""
-        if "cfs" in features:
-            boxes = cfs or []
-            slot_rows = []
-            holder_rows = []
-            # The K2 Plus lists two kinds of box (seen live
-            # 2026-09-15): type 1 is the external spool holder with
-            # the one material the printer remembers for it, type 0
-            # a CFS with four slots. Shown as one row each, never as
-            # a slot of the CFS - the holder's entry had read as a
-            # second "Slot A".
-            for box in boxes:
-                holder = box.get("type") == 1
-                for m in box.get("materials") or []:
-                    try:
-                        slot = int(m.get("id"))
-                    except (TypeError, ValueError):
-                        continue
-                    vendor, name = m.get("vendor") or "", m.get("name") or ""
-                    words = name if name.startswith(vendor) else \
-                        " ".join(w for w in (vendor, name) if w)
-                    kind = m.get("type") or ""
-                    detail = kind + (f", {words}" if words else "")
-                    if kind and m.get("color"):
-                        detail += f", colour {m['color']}"
-                    if kind and m.get("percent") is not None:
-                        detail += f", {m['percent']} percent left"
-                    if m.get("selected"):
-                        detail += " (loaded now)"
-                    if not detail:
-                        detail = "empty"
-                    hidden = (f'<input type="hidden" name="box" value="{esc(str(box.get("id", 1)))}">'
-                              f'<input type="hidden" name="slot" value="{slot}">')
-                    if holder:
-                        holder_rows.append(
-                            f"<li><strong>External spool holder</strong>: "
-                            f"{esc(detail)} - what the printer remembers "
-                            "for the spool on the holder; change it on the "
-                            "printer's screen if it is wrong."
-                            '<div class="actions">'
-                            + _action_form('cfs-feed', 'Load from the external spool', hidden)
-                            + _action_form('cfs-retract', 'Retract the external spool', hidden)
-                            + "</div></li>")
-                        continue
-                    letter = "ABCD"[slot] if 0 <= slot < 4 else str(slot)
-                    slot_rows.append(
-                        f"<li><strong>Slot {letter}</strong>: {esc(detail)}"
-                        '<div class="actions">'
-                        + _action_form('cfs-feed', f'Load from slot {letter}', hidden)
-                        + _action_form('cfs-retract', f'Retract slot {letter}', hidden)
-                        + "</div></li>")
-            if slot_rows or holder_rows:
-                cfs_list = (f'<ul class="plain-list">'
-                            f'{"".join(slot_rows + holder_rows)}</ul>')
-            elif cfs is None:
-                cfs_list = ('<p class="hint">The printer did not answer '
-                            "the CFS question; Read again once it is "
-                            "on, or use the external spool buttons.</p>")
-            else:
-                cfs_list = ('<p class="hint">No CFS reported by the '
-                            "printer.</p>")
-            external = ('<input type="hidden" name="box" value="0">'
-                        '<input type="hidden" name="slot" value="0">')
-            external_html = "" if holder_rows else f"""
-<div class="actions">
-{_action_form('cfs-feed', 'Load from the external spool', external)}
-{_action_form('cfs-retract', 'Retract the external spool', external)}
-</div>"""
-            cfs_html = f"""
-<h3>CFS and spool</h3>
-{cfs_list}{external_html}"""
-        filament_html = f"""
-<h2>Filament</h2>
-{note}{cfs_html}
-<div class="actions">
-{only('load', _action_form('load', 'Load filament',
-              _num_field('load-filament', 'filament', 'Filament type (PLA, PETG...) - sets the temperature and what the printer records', value='PLA', decimal=False)
-              + _num_field('load-temp', 'temp', "Nozzle, degrees (empty: the type's own)", hint=lim('nozzle'))))}
-{only('unload', _action_form('unload', 'Unload filament',
-              _num_field('unload-temp', 'temp', 'Nozzle, degrees', value='215', hint=lim('nozzle'))))}
-{only('change', _action_form('change', 'Change filament - unload, then load',
-              _num_field('change-filament', 'filament', 'New filament type', value='PLA', decimal=False)
-              + _num_field('change-temp', 'temp', "Nozzle, degrees (empty: the type's own)", hint=lim('nozzle'))))}
-{only('purge', _action_form('purge', 'Purge - push filament through the hot nozzle',
-              _num_field('purge-temp', 'temp', 'Nozzle, degrees', value='215', hint=lim('nozzle'))
-              + _num_field('purge-length', 'length', 'Length, mm', value='50', hint=lim('length'))))}
-{only('autoload', _action_form('autoload', 'Autoload - insert filament, the printer pulls it in'))}
-{only('load-no-prompts', _action_form('load-no-prompts', 'Load without prompts - extruder moves only, no question on the screen',
-              _num_field('noprompt-temp', 'temp', 'Nozzle, degrees', value='215', hint=lim('nozzle')),
-              note='Push the filament in until it stops against the gears first. The printer does not record the filament type this way.'))}
-{only('stuck-on', _action_form('stuck-on', 'Stuck filament detection on'))}
-{only('stuck-off', _action_form('stuck-off', 'Stuck filament detection off'))}
-{only('extrude', _action_form('extrude', 'Extrude', _num_field('extrude-length', 'length', 'Length, mm', value='5', hint='only with a hot nozzle')))}
-{only('retract', _action_form('retract', 'Retract', _num_field('retract-length', 'length', 'Length, mm', value='5')))}
-</div>"""
-
-    # -- move
-    move_html = ""
-    if has("move", "home", "park", "motors-off", "motors-on",
-           "quick-stop", "goto", "zoffset"):
-        move_buttons = "".join(
-            f'<button name="go" value="{axis}{sign}">{axis} {word}</button>'
-            for axis, minus, plus in (
-                ("X", "left", "right"), ("Y", "forward", "back"),
-                ("Z", "down - nozzle toward the bed",
-                 "up - nozzle away from the bed, the bed goes down"))
-            for sign, word in (("-", minus), ("+", plus)))
-        move_form = "" if "move" not in features else f"""
-<form method="post" action="/printer/control/move">
-<div class="setting-row"><label for="move-step">Step, mm
-<span class="hint">{esc(lim('step'))}; 0.1, 1, 10, 50 or 100 are the
-usual choices</span></label>
-<input type="text" id="move-step" name="step" value="10"
-       inputmode="decimal" size="8"></div>
-<div class="actions">{move_buttons}</div>
-</form>"""
-        zoffset_form = "" if "zoffset" not in features else f"""
-<h3>Live Z (first-layer tuning)</h3>
-<p>Moves the nozzle a hair closer to or farther from the bed while a
-print runs - closer squashes the first layer more.</p>
-<form method="post" action="/printer/control/zoffset">
-<div class="setting-row"><label for="zoffset-step">Step, mm
-<span class="hint">{esc(lim('zoffset'))}; 0.01 is the usual
-choice</span></label>
-<input type="text" id="zoffset-step" name="step" value="0.01"
-       inputmode="decimal" size="8"></div>
-<div class="actions"><button name="direction" value="closer">Nozzle
-closer to the bed</button><button name="direction"
-value="farther">Nozzle farther from the bed</button></div>
-</form>"""
-        home_form = "" if "home" not in features else """
-<form method="post" action="/printer/control/home" class="inline-form block">
-<p class="hint">Before a home, Orca-Accessible-Wrapper lifts the nozzle to 5 mm
-when it is lower, because the printer homes X and Y before Z and a
-nozzle resting on the plate would be dragged across it. The tick is
-only needed when the head height cannot be read (after a power-up):
-it stands for your own hand check.</p>
-<label class="radio-row"><input type="checkbox" name="clear"
-value="yes"> The nozzle is clear of the plate (I felt the gap)</label>
-<div class="actions"><button name="axes" value="" id="btn-home">Home
-all axes</button><button name="axes" value="XY">Home X and Y</button>
-<button name="axes" value="Z">Home Z</button></div>
-</form>"""
-        move_html = f"""
-<h2>Move</h2>
-<p>Relative moves by the step below. Z is the gap between the nozzle
-and the plate: "Z down" makes it smaller (on a printer whose bed
-moves, the bed comes UP toward the nozzle), "Z up" makes it larger.
-Orca-Accessible-Wrapper reads the head position before every move and refuses,
-in words, any move that would end below the plate (Z 0) or go
-sideways with the nozzle lower than 1 mm - the printer itself allows
-worse. To reach the nozzle by hand, move Z up by a large step, 100
-or more: the bed goes down.</p>
-{move_form}{home_form}
-<div class="actions">
-{only('park', _action_form('park', 'Park the head'))}
-{only('motors-off', _action_form('motors-off', 'Disable motors'))}
-{only('motors-on', _action_form('motors-on', 'Enable motors'))}
-{only('quick-stop', _action_form('quick-stop', 'Quick stop - abort planned movement'))}
-</div>
-<div class="actions">
-{only('goto', _action_form('goto', 'Go to this position',
-              _num_field('goto-x', 'x', 'X, mm', hint=lim('x'))
-              + _num_field('goto-y', 'y', 'Y, mm', hint=lim('y'))
-              + _num_field('goto-z', 'z', 'Z, mm', hint=lim('z')),
-              note='Leave an axis empty to keep it where it is.'))}
-</div>{zoffset_form}"""
-
-    # -- temperature
-    temperature_html = ""
-    if has("nozzle", "bed", "chamber", "fan", "fan-aux", "fan-case"):
-        temperature_html = f"""
-<h2>Temperature and fans</h2>
-<div class="actions">
-{only('nozzle', _action_form('nozzle', 'Set the nozzle', _num_field('temp-nozzle', 'temp', 'Nozzle, degrees', hint=lim('nozzle'), required=True)))}
-{only('bed', _action_form('bed', 'Set the bed', _num_field('temp-bed', 'temp', 'Bed, degrees', hint=lim('bed'), required=True)))}
-{only('chamber', _action_form('chamber', 'Set the chamber', _num_field('temp-chamber', 'temp', 'Chamber, degrees', hint=lim('chamber'), required=True)))}
-{only('fan', _action_form('fan', 'Set the print fan' if not direct else 'Set the model fan', _num_field('fan-percent', 'percent', 'Fan, percent (0 is off)', hint=lim('fan'), required=True)))}
-{only('fan-aux', _action_form('fan-aux', 'Set the side (auxiliary) fan', _num_field('fan-aux-percent', 'percent', 'Fan, percent (0 is off)', hint=lim('fan'), required=True)))}
-{only('fan-case', _action_form('fan-case', 'Set the case fan', _num_field('fan-case-percent', 'percent', 'Fan, percent (0 is off)', hint=lim('fan'), required=True)))}
-</div>"""
-
-    # -- calibration
-    calibration_html = ""
-    if has("mesh-level", "z-align", "z-height", "z-probe", "shaper"):
-        calibration_html = f"""
-<h2>Calibration</h2>
-<div class="actions">
-{only('mesh-level', _action_form('mesh-level', 'Mesh bed levelling (homes first)'))}
-{only('z-align', _action_form('z-align', 'Z axis alignment'))}
-{only('z-height', _action_form('z-height', 'Measure Z height'))}
-{only('z-probe', _action_form('z-probe', 'Single Z probe'))}
-{only('shaper', _action_form('shaper', 'Set the input shaper',
-              '<div class="setting-row"><label for="shaper-axis">Axis</label>'
-              '<select id="shaper-axis" name="axis"><option value="X">X</option>'
-              '<option value="Y">Y</option></select></div>'
-              + _num_field('shaper-frequency', 'frequency', 'Frequency, Hz', hint=lim('frequency'), required=True)
-              + _num_field('shaper-damping', 'damping', 'Damping (empty: unchanged)', hint=lim('damping'))
-              + _num_field('shaper-type', 'type', 'Filter type 0 to 6 (empty: unchanged)'),
-              note='Save the printer settings afterwards to keep it.'))}
-</div>"""
-
-    # -- settings and lights
-    settings_html = ""
-    if has("beep", "lights-on", "lights-off", "save-settings",
-           "reload-settings", "factory-settings", "speed", "flow"):
-        factory = "" if "factory-settings" not in features else """
-<form method="post" action="/printer/control/factory-settings" class="inline-form">
-  <label class="radio-row"><input type="checkbox" name="confirm"
-    value="yes"> I mean it: restore the factory settings (tuned values are lost, calibrations stay)</label>
-  <button>Restore the factory settings (M502)</button></form>"""
-        settings_html = f"""
-<h2>Printer settings and lights</h2>
-<div class="actions">
-{only('beep', _action_form('beep', 'Beep - an audible "I am here" from the printer', button_id='btn-beep'))}
-{only('lights-on', _action_form('lights-on', 'Chamber lights on' if not direct else 'Light on'))}
-{only('lights-off', _action_form('lights-off', 'Chamber lights off' if not direct else 'Light off'))}
-{only('speed', _action_form('speed', 'Set the print speed', _num_field('speed-percent', 'percent', 'Speed, percent (100 is normal)', value='100', hint=lim('percent'), required=True)))}
-{only('flow', _action_form('flow', 'Set the flow', _num_field('flow-percent', 'percent', 'Flow, percent (100 is normal)', value='100', hint=lim('percent'), required=True)))}
-{only('save-settings', _action_form('save-settings', 'Save the printer settings (M500)'))}
-{only('reload-settings', _action_form('reload-settings', 'Reload the saved settings (M501)'))}
-{factory}
-</div>"""
-
-    # -- any G-code
-    gcode_html = ""
-    if has("gcode", "snippet"):
-        how = ("Each line goes to the printer as its own command."
-               if direct else
-               "The lines run as one command, with the same header and "
-               "cleanup.")
-        gcode_html = f"""
-<h2>Any G-code</h2>
-<p>For anything the buttons do not cover. {how}</p>
-<div class="actions">
-{only('gcode', '''<form method="post" action="/printer/control/gcode" class="inline-form">
-  <div class="setting-row"><label for="free-gcode">G-code lines, one
-  per line</label>
-  <textarea id="free-gcode" name="gcode" rows="4" cols="40"
-            spellcheck="false"></textarea></div>
-  <button id="btn-gcode">Send these lines</button>
-</form>''')}
-{only('snippet', f'''<form method="post" action="/printer/control/snippet" class="inline-form">
-  <div class="setting-row"><label for="snippet">Ready-made
-  commands</label>
-  <select id="snippet" name="snippet">{snippet_options}</select></div>
-  <button>Send the chosen command</button>
-</form>''')}
-</div>"""
-
-    if direct:
-        how_it_works = (
-            "Commands go straight to the printer over your own network "
-            "and take effect at once; the page follows each one and "
-            "reads back what the printer reports. This is the first "
-            "version for the K series: every button is documented by "
-            "the community and read back from the printer, so a button "
-            "the printer ignores says so in the events rather than "
-            "pretending.")
-    else:
-        how_it_works = (
-            "Each command is sent as a tiny job file, so it takes a few "
-            "seconds and needs an idle printer; the page follows it and "
-            "says when it is done. If the printer asks a question on its "
-            "screen, press the knob on the printer - Orca-Accessible-Wrapper cannot "
-            "answer it for you.")
-    body = f"""
-<h1>Control the printer</h1>
-<p>Preheat, filament, moves, temperatures and more for {esc(printer_name)}
-at {esc(ip) if ip else '(no address yet)'}, from this page - nothing
-on the printer's touchscreen. {how_it_works}</p>
-{connection_html}
-<h2>The printer now</h2>
-{now_html}
-<p><a class="button" href="/printer/control">Read again</a>
-<a class="button" href="/printer">Printer status page</a></p>
-<h2>The command</h2>
-{job_html}
-{job_controls}
-{preheat_html}
-{filament_html}
-{move_html}
-{temperature_html}
-{calibration_html}
-{settings_html}
-{gcode_html}
-<p><a class="button" href="/">Home</a></p>
-"""
-    return page("Control the printer", body, msg=msg)
-
-
-def printer_control_job_features():
-    """The Core One's action set, for direct render calls without a
-    features argument (tests)."""
-    import printer_control
-    return printer_control.JOB_FEATURES
-
-
-def render_printer_files(ip, path, entries, msg=None):
-    """The USB drive's files: start, delete, and an upload from a
-    path on this PC. path: the folder shown ("" for the top)."""
-    crumbs = '<a href="/printer/files">USB drive</a>'
-    parts = [p for p in path.split("/") if p]
-    for i, part in enumerate(parts):
-        sub = "/".join(parts[:i + 1])
-        crumbs += (' / <a href="/printer/files?path='
-                   f'{esc(urlquote(sub))}">{esc(part)}</a>')
-    rows = []
-    for entry in entries:
-        name = entry.get("display_name") or entry.get("name") or ""
-        full = entry.get("path") or f"{path}/{name}".strip("/")
-        if entry.get("type") == "FOLDER":
-            rows.append(f'<li><a href="/printer/files?path='
-                        f'{esc(urlquote(full))}">Folder: {esc(name)}</a></li>')
-            continue
-        size = entry.get("size")
-        size_words = (f", {int(size) // 1024} KB" if isinstance(size, (int, float))
-                      and size >= 1024 else f", {size} bytes"
-                      if isinstance(size, (int, float)) else "")
-        rows.append(f"""<li><strong>{esc(name)}</strong>{esc(size_words)}
-<form method="post" action="/printer/files/start" class="inline-form">
-  <input type="hidden" name="path" value="{esc(full)}">
-  <label class="radio-row"><input type="checkbox" name="plate_empty"
-    value="yes"> I checked: the build plate is empty</label>
-  <button class="primary">Print {esc(name)}</button></form>
-<form method="post" action="/printer/files/delete" class="inline-form">
-  <input type="hidden" name="path" value="{esc(full)}">
-  <label class="radio-row"><input type="checkbox" name="confirm"
-    value="yes"> I mean it: delete {esc(name)}</label>
-  <button>Delete {esc(name)}</button></form></li>""")
-    listing = (f'<ul class="plain-list">{"".join(rows)}</ul>' if rows
-               else "<p>This folder is empty.</p>")
-    body = f"""
-<h1>Files on the printer</h1>
-<p>The files on the printer at {esc(ip)}: {crumbs}</p>
-{listing}
-<h2>Upload a file from this PC</h2>
-<form method="post" action="/printer/files/upload">
-  <div class="setting-row"><label for="upload-path">Full path of a
-  .gcode or .bgcode file on this PC</label>
-  <input type="text" id="upload-path" name="file" size="60"
-         autocomplete="off">
-  {browse_button("upload-path", "gcode", "the print file")}</div>
-  <input type="hidden" name="folder" value="{esc(path)}">
-  <label class="radio-row"><input type="checkbox" name="start"
-    value="yes"> Start printing it at once</label>
-  <label class="radio-row"><input type="checkbox" name="plate_empty"
-    value="yes"> I checked: the build plate is empty (needed to start
-    it at once)</label>
-  <p><button class="primary">Upload</button></p>
-</form>
-<p><a class="button" href="/printer/files{('?path=' + esc(urlquote(path))) if path else ''}">Read again</a>
-<a class="button" href="/printer/control">Control the printer</a>
-<a class="button" href="/">Home</a></p>
-"""
-    return page("Files on the printer", body, msg=msg)

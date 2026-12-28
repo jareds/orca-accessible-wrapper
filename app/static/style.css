@@ -286,7 +286,7 @@ ul.summary li {
 ul.plain-list { list-style: none; padding: 0; }
 ul.plain-list li { margin: var(--space-2) 0; }
 
-/* Pre-flight warnings on the Slice-and-send page: each item gets a
+/* Pre-flight warnings on the Slice page: each item gets a
    warn-coloured edge so sighted users spot them too. */
 ul.warnings { list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-4); }
 ul.warnings li {
@@ -475,13 +475,6 @@ nav ul.tabs a[aria-current="page"] {
 
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 0; }
 .actions .button { margin: 0; }
-
-/* Printer control (2026-09-12): a command form that carries fields
-   takes a row of its own; plain button forms flow side by side. */
-.actions .block { flex-basis: 100%; }
-.actions .block .setting-row { max-width: 32rem; }
-.actions .block button { margin-top: var(--space-2); }
-#free-gcode, #snippet { width: 100%; max-width: 32rem; box-sizing: border-box; }
 
 .link-cards { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-2); }
 .link-cards a {

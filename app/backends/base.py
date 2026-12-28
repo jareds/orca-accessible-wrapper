@@ -9,9 +9,7 @@ redesigning the app. The five parts (docs\\phase3-backend-refactor.md):
 2. Settings catalog - .catalog (keys, labels, tabs, dialogs).
 3. Profile library  - .profiles (system + user presets).
 4. Engine driver    - .engine (headless slicing), .newjob (project
-   creation), detect_exe(), slicer_running(), .compat (version
-   cautions), .printer_switch (conf-file printer selection, or None
-   for slicers without one), .preflight (warnings computed from
+   creation), detect_exe(), .compat (version cautions), .preflight (warnings computed from
    the settings and meshes before slicing - preflight.py).
 5. Guided-flow texts - .texts (the keyboard shortcuts and sentences
    webui speaks about this slicer's own GUI).
@@ -38,8 +36,8 @@ class SlicerBackend:
     """One slicer's implementation of the five parts.
 
     Subclasses set the class attributes and override the methods.
-    Anything a slicer does not have stays None (e.g. printer_switch
-    for slicers without an editable conf file) - callers check.
+    Anything a slicer does not have stays None (e.g. newjob for a
+    slicer that cannot import a model file) - callers check.
     """
 
     id = ""             # config_store.SLICERS id, e.g. "bambu"
@@ -53,10 +51,6 @@ class SlicerBackend:
     engine = None        # part 4: headless slicing module
     newjob = None        # part 4: project-creation module
     compat = None        # part 4: version-caution module
-    printer_switch = None  # part 4: conf-file printer selection, or None
-    lan = None           # part 4: direct printer LAN send/status, or None
-    usb_wants_plain_gcode = False  # USB copy unpacks the .gcode from
-    #                                the container (K series); needs lan
     preflight = None     # part 4: warnings before slicing, or None
     texts = None         # part 5: guided-flow texts
 
@@ -77,8 +71,4 @@ class SlicerBackend:
 
     def detect_exe(self):
         """First standard install path that exists, or None (part 4)."""
-        raise NotImplementedError
-
-    def slicer_running(self, slicer_exe):
-        """True when the slicer's GUI process is running (part 4)."""
         raise NotImplementedError
