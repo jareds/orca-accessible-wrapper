@@ -10,7 +10,7 @@ import unittest
 
 import support
 import settings_catalog as sc
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 # Curated keys that legitimately do not exist in the committed H2C test
 # project (checked 2026-08-27). A key showing up here unexpectedly means

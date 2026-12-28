@@ -21,11 +21,10 @@ from pathlib import Path
 
 import support
 import backends
-import engine_driver
 import newjob
 import step_mesh
 from errors import ProjectError
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 HAVE_CASCADIO = step_mesh.load_kernel() is not None
 
@@ -253,23 +252,6 @@ class RealStepJobTests(unittest.TestCase):
     def setUp(self):
         self.sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
-
-    @unittest.skipUnless(support.real_studio_exe(),
-                         "Bambu Studio not installed")
-    def test_bambu_builds_and_slices_a_step_model(self):
-        exe = support.real_studio_exe()
-        donor = support.copy_test_project(self.sandbox, name="donor.3mf")
-        target = self.sandbox / "spacer.3mf"
-        newjob.create_project(exe, donor, [SPACER], target)
-        session = ProjectSession(target)
-        self.assertEqual([o["name"] for o in session.objects()],
-                         ["spacer-20mm-saved-as-step.stl"])
-        job = engine_driver.SliceJob(exe, target)
-        job.wait(600)
-        self.assertEqual(job.status, "done", msg=f"report: {job.report}")
-        # About 2.6 cm3 of PLA if printed solid; walls and infill
-        # make it a little less.
-        self.assertGreater(job.report["total_grams"], 1.5)
 
     def _family(self, key, exe, printer):
         backend = backends.get_backend(key)

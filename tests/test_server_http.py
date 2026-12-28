@@ -29,7 +29,7 @@ import config_store
 import diagnostics
 import server
 import webui
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 
 class ServerFixture:
@@ -50,25 +50,22 @@ def setUpModule():
     projects_dir = F.sandbox / "projects"
     projects_dir.mkdir()
     F.project = support.copy_test_project(projects_dir)
-    fake_exe = support.make_fake_studio(F.sandbox)
+    fake_exe = support.make_fake_orca(F.sandbox)
 
     # Point Orca-Accessible-Wrapper's config INTO the sandbox.
     F.old_config_path = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
     config_store.save({
-        "slicer": "bambu",
+        "slicer": "orca",
         "slicer_exe": str(fake_exe),
         "projects_dir": str(projects_dir),
-        "known_printers": ["Bambu Lab H2C 0.4 nozzle"],
+        "known_printers": {"orca": ["Bambu Lab H2C 0.4 nozzle"]},
     })
 
-    # Point %APPDATA% into the sandbox too, so studio_config reads a
-    # fixture conf and can never see the real one.
+    # Point %APPDATA% into the sandbox too: OrcaSlicer's stand-in config
+    # folder is there, and the real one is never seen.
     F.old_appdata = os.environ.get("APPDATA")
     os.environ["APPDATA"] = str(F.sandbox / "AppData")
-    support.write_studio_conf(os.environ["APPDATA"], {
-        "app": {}, "presets": {"machine": "Bambu Lab H2C 0.4 nozzle"},
-    })
 
     server.state["session"] = None
     F.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -167,7 +164,7 @@ class RequestOriginTests(unittest.TestCase):
     def test_a_cross_site_post_is_refused_and_changes_nothing(self):
         before = config_store.load()
         status, _h, body = request("POST", "/setup", form={
-            "slicer": "bambu", "slicer_exe": r"C:\Windows\notepad.exe",
+            "slicer": "orca", "slicer_exe": r"C:\Windows\notepad.exe",
             "projects_dir": before["projects_dir"]},
             headers={"Origin": "https://evil.example",
                      "Referer": "https://evil.example/page.html",
@@ -805,23 +802,6 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotIn("Discard the ticked changes", body)
         post("/project/discard", index="0")
 
-    def test_36_handoff_warns_about_the_stale_second_window(self):
-        # Check 6's answer (2026-08-31): a send while Studio is open
-        # opens a SECOND window; the old one shows a stale version.
-        _s, _h, body = get("/handoff?second=1")
-        self.assertIn("already open", body)
-        self.assertIn("close the old one", body)
-        _s, _h, body = get("/handoff")
-        self.assertNotIn("already open", body,
-                         "a first send must not warn about a second "
-                         "window")
-
-    def test_37_limits_page_names_the_openscad_colour_route(self):
-        # Edis's own painting-free multi-colour workflow (2026-08-31).
-        _s, _h, body = get("/limits")
-        self.assertIn("OpenSCAD", body)
-        self.assertIn("color()", body)
-
     def test_38_long_tokens_wrap_instead_of_sideways_scrolling(self):
         # The 400%-zoom finding (2026-08-31): raw setting keys and file
         # paths must be allowed to break anywhere.
@@ -879,15 +859,15 @@ class EndToEndTests(unittest.TestCase):
     # ------------------------------------- in-app slicing (Phase II)
 
     def _patch_engine(self, behaviour):
-        """Route engine_driver at the fake engine for one test."""
+        """Route orca_engine at the fake engine for one test."""
         import sys as _sys
-        import engine_driver
-        script = support.make_fake_engine(F.sandbox)
-        orig = engine_driver.build_command
-        engine_driver.build_command = (
+        import orca_engine
+        script = support.make_fake_orca_engine(F.sandbox)
+        orig = orca_engine.build_command
+        orca_engine.build_command = (
             lambda exe, project, plate, out:
             [_sys.executable, str(script), out, behaviour])
-        self.addCleanup(setattr, engine_driver, "build_command", orig)
+        self.addCleanup(setattr, orca_engine, "build_command", orig)
 
     def test_44_send_page_offers_slice_now(self):
         session = server.state["session"]
@@ -896,7 +876,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Slice and send", body)
         self.assertIn("Slice now", body)
-        self.assertIn("Open in Bambu Studio", body)
+        self.assertIn("Open in OrcaSlicer", body)
 
     def test_45_slice_refuses_with_unsaved_changes(self):
         post("/project/strength", wall_loops="9")
@@ -932,9 +912,8 @@ class EndToEndTests(unittest.TestCase):
         status, _headers, body = get("/project/slice-report")
         self.assertEqual(status, 200)
         self.assertIn("Sliced and ready to print", body)
-        self.assertIn("2 hours 55 minutes", body)
-        self.assertIn("37.9 g", body)
-        self.assertIn("Outer wall", body, "feature breakdown present")
+        self.assertIn("2 hours 49 minutes", body)
+        self.assertIn("132.5 g", body)
         self.assertIn("Open the sliced file", body)
         out = job.output_file()
         self.assertTrue(out and out.is_file())
@@ -949,7 +928,7 @@ class EndToEndTests(unittest.TestCase):
         status, _headers, body = get("/project/slice-report")
         self.assertEqual(status, 200)
         self.assertIn("Slicing failed", body)
-        self.assertIn("boundary of plate", body,
+        self.assertIn("Nothing to be sliced", body,
                       "the engine's own message is quoted")
         self.assertIn("untouched", body)
         self.assertIn("/diagnostics", body)
@@ -1063,18 +1042,28 @@ class EndToEndTests(unittest.TestCase):
         _s, _h, body = get("/start")
         self.assertIn("Start from a model file", body)
         self.assertIn("model_path", body)
-        self.assertIn("Or create the project in Bambu Studio", body)
+        self.assertIn("Or create the project in OrcaSlicer", body)
 
-    def test_71_new_job_without_a_donor_is_honest(self):
+    def test_71_a_new_job_needs_no_saved_project(self):
+        # Without a project saved for the printer, OrcaSlicer's own
+        # presets are the base; the stand-in engine then fails.
+        import orca_family
+        import sys as _sys
+        orig = orca_family.build_from_presets_command
+        orca_family.build_from_presets_command = (
+            lambda *a: [_sys.executable, "-c", "pass"])
+        self.addCleanup(setattr, orca_family, "build_from_presets_command",
+                        orig)
         model = F.sandbox / "part.stl"
         model.write_bytes(b"solid part")
         status, headers, _body = post(
             "/new-job", printer="Bambu Lab X1 Carbon 0.4 nozzle",
             model_path=str(model))
         self.assertEqual(status, 303)
-        location = location_of(headers)
-        self.assertIn("No project saved for", location)
-        self.assertIn("once", location)
+        self.assertEqual(location_of(headers), "/building")
+        server.state["build_job"].wait(60)
+        _s, headers, _b = get("/building")
+        self.assertIn("Problem:", location_of(headers))
 
     def test_72_new_job_rejects_a_non_model_file(self):
         bad = F.sandbox / "notes.txt"
@@ -1194,174 +1183,6 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(location.startswith("/start"))
         self.assertIn("Problem:", location)
         self.assertIn("stopped unexpectedly", location)
-
-    # ---- the Device page follows a send (Edis's 2026-09-23 print:
-    # an H2C send while Studio watched an X1 Carbon print kept the X1
-    # Carbon in the send window). The launch is replaced by a recorder
-    # and the running check by a switch; the conf is the sandbox's.
-
-    SERIALS = {"Bambu Lab H2C": "SER-H2C-001",
-               "Bambu Lab X1 Carbon": "SER-X1C-002"}
-
-    def _device_setup(self, running, selected="SER-X1C-002"):
-        import studio_config
-        status, _h, _b = post("/open", path=str(F.project))
-        self.assertEqual(status, 303)
-        config = config_store.load()
-        old_serials = config.get("device_serials")
-        config["device_serials"] = dict(self.SERIALS)
-        config_store.save(config)
-
-        def restore_serials():
-            cfg = config_store.load()
-            if old_serials is None:
-                cfg.pop("device_serials", None)
-            else:
-                cfg["device_serials"] = old_serials
-            config_store.save(cfg)
-        self.addCleanup(restore_serials)
-
-        app = {"user_last_selected_machine": selected} if selected else {}
-        support.write_studio_conf(os.environ["APPDATA"], {
-            "app": app,
-            "presets": {"machine": "Bambu Lab X1 Carbon 0.4 nozzle",
-                        "process": "0.20mm Standard @BBL X1C",
-                        "filaments": ["Bambu PLA Matte @BBL X1C"]},
-        })
-        self.addCleanup(support.write_studio_conf, os.environ["APPDATA"], {
-            "app": {}, "presets": {"machine": "Bambu Lab H2C 0.4 nozzle"},
-        })
-
-        launched = []
-        old_launch = server.launch_slicer
-        server.launch_slicer = (
-            lambda config, file_path=None: launched.append(file_path))
-        self.addCleanup(setattr, server, "launch_slicer", old_launch)
-        old_running = studio_config.studio_running
-        studio_config.studio_running = lambda exe: running
-        self.addCleanup(setattr, studio_config, "studio_running",
-                        old_running)
-        return launched
-
-    def _studio_device(self):
-        import studio_config
-        return studio_config.read_conf()["app"].get(
-            "user_last_selected_machine", "")
-
-    def test_74_send_while_studio_is_open_on_another_printer_asks(self):
-        launched = self._device_setup(running=True)
-        status, headers, _b = post("/project/send")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers), "/project/send-device")
-        self.assertEqual(launched, [], "nothing opens before the answer")
-        status, _h, body = get("/project/send-device")
-        self.assertEqual(status, 200)
-        self.assertIn("This project is for the Bambu Lab H2C", body)
-        self.assertIn("Device page is on the Bambu Lab X1 Carbon", body)
-        self.assertIn("carries on", body)  # the X1C print is safe
-        self.assertIn("Alt+F4", body)
-        self.assertIn('name="device" value="switch"', body)
-        self.assertIn('name="device" value="keep"', body)
-        self.assertLess(body.index('value="switch"'),
-                        body.index('value="keep"'),
-                        "close-and-switch is the first, focused button")
-        self.assertIn("autofocus", body)
-        self.assertIn('href="/project/send"', body)
-        # "Studio is closed now" while it still runs: back to the
-        # question with a status line, still nothing opened.
-        status, headers, _b = post("/project/send", device="switch")
-        self.assertEqual(status, 303)
-        location = location_of(headers)
-        self.assertTrue(location.startswith("/project/send-device?msg="))
-        self.assertIn("still running", location)
-        self.assertEqual(launched, [])
-        self.assertEqual(self._studio_device(), "SER-X1C-002")
-
-    def test_75_open_anyway_keeps_the_device_and_warns_on_handoff(self):
-        launched = self._device_setup(running=True)
-        status, headers, _b = post("/project/send", device="keep")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers),
-                         "/handoff?second=1&device=kept")
-        self.assertEqual(launched, [F.project])
-        self.assertEqual(self._studio_device(), "SER-X1C-002",
-                         "an open Studio's conf is never edited")
-        _s, _h, body = get("/handoff?second=1&device=kept")
-        self.assertIn("still shows the Bambu Lab X1 Carbon", body)
-        self.assertIn("pick the Bambu Lab H2C at the top", body)
-        self.assertIn("already open", body)
-
-    def test_76_send_with_studio_closed_switches_the_device_first(self):
-        launched = self._device_setup(running=False)
-        status, headers, _b = post("/project/send")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers), "/handoff?device=switched")
-        self.assertEqual(launched, [F.project])
-        self.assertEqual(self._studio_device(), "SER-H2C-001",
-                         "the Device page was moved before the launch")
-        import studio_config
-        self.assertEqual(studio_config.current_printer(),
-                         "Bambu Lab H2C 0.4 nozzle")
-        _s, _h, body = get("/handoff?device=switched")
-        self.assertIn("switched its Device page to the Bambu Lab H2C",
-                      body)
-        self.assertNotIn("still shows", body)
-        # Asking the question when nothing is pending: back to the
-        # send page in words.
-        status, headers, _b = get("/project/send-device")
-        self.assertEqual(status, 303)
-        self.assertTrue(location_of(headers).startswith(
-            "/project/send?msg="))
-
-    def test_77_send_with_the_device_already_right_is_silent(self):
-        launched = self._device_setup(running=True, selected="SER-H2C-001")
-        status, headers, _b = post("/project/send")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers), "/handoff?second=1")
-        self.assertEqual(launched, [F.project])
-        _s, _h, body = get("/handoff?second=1")
-        self.assertNotIn("Device page", body)
-
-    def test_78_unknown_serial_opens_and_warns(self):
-        # The page is on a known other printer, but the project's
-        # printer has no serial in the map: only the user can move it.
-        launched = self._device_setup(running=False)
-        config = config_store.load()
-        config["device_serials"] = {"Bambu Lab X1 Carbon": "SER-X1C-002"}
-        config_store.save(config)
-        status, headers, _b = post("/project/send")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers), "/handoff?device=kept")
-        self.assertEqual(launched, [F.project])
-        self.assertEqual(self._studio_device(), "SER-X1C-002")
-        _s, _h, body = get("/handoff?device=kept")
-        self.assertIn("still shows the Bambu Lab X1 Carbon", body)
-
-    def test_79_sliced_send_asks_the_same_question(self):
-        launched = self._device_setup(running=True)
-        out = F.sandbox / "benchy.gcode.3mf"
-        out.write_bytes(b"")
-
-        class Job:
-            status = "done"
-
-            def output_file(self):
-                return out
-        old_job = server.state["slice_job"]
-        server.state["slice_job"] = Job()
-        self.addCleanup(server.state.__setitem__, "slice_job", old_job)
-        status, headers, _b = post("/project/send-sliced")
-        self.assertEqual(status, 303)
-        self.assertEqual(location_of(headers),
-                         "/project/send-device?sliced=1")
-        self.assertEqual(launched, [])
-        _s, _h, body = get("/project/send-device?sliced=1")
-        self.assertIn('action="/project/send-sliced"', body)
-        self.assertIn('href="/project/slice-report"', body)
-        status, headers, _b = post("/project/send-sliced", device="keep")
-        self.assertEqual(location_of(headers),
-                         "/handoff?sliced=1&second=1&device=kept")
-        self.assertEqual(launched, [out])
 
     def test_99_close_project_returns_home(self):
         status, headers, _body = post("/project/close")

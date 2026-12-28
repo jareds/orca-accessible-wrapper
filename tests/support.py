@@ -36,6 +36,11 @@ APP_DIR = REPO_ROOT / "app"
 TOOLS_DIR = REPO_ROOT / "tools"
 TEST_PROJECT = (REPO_ROOT / "testdata"
                 / "blind-benchy-test-project-saved-from-bambu-studio.3mf")
+# A project built from OrcaSlicer's own presets (X1 Carbon), which the
+# real OrcaSlicer slices; it refuses TEST_PROJECT as too new.
+ORCA_PROJECT = (REPO_ROOT / "testdata"
+                / "blind-benchy-x1c-built-by-accessslice-from-orcaslicer-"
+                  "presets.3mf")
 
 for d in (APP_DIR, TOOLS_DIR):
     if str(d) not in sys.path:
@@ -61,6 +66,13 @@ def copy_test_project(sandbox, name="blind-benchy.3mf"):
     target = sandbox / name
     shutil.copy2(TEST_PROJECT, target)
     return target
+
+
+def ProjectSession(path, slicer_exe=None):  # noqa: N802 - reads as one
+    """A project opened the way the program opens it: as OrcaSlicer's."""
+    import backends
+    return backends.get_backend("orca").open_project(path,
+                                                     slicer_exe=slicer_exe)
 
 
 # ------------------------------------------------- fake Bambu Studio
@@ -302,12 +314,12 @@ def make_fake_creality(sandbox):
     return exe
 
 
-# The fake Creality engine mirrors the REAL 7.2.2 contract (probed
-# 2026-09-01): no result.json; success = exit 0 plus a .gcode.3mf
+# The fake OrcaSlicer engine mirrors the real contract, which older
+# Creality Prints share: no result.json; success = exit 0 plus a .gcode.3mf
 # whose Metadata/slice_info.config carries the numbers; failure =
 # non-zero exit with the reason as the last meaningful stdout line.
 
-_FAKE_CREALITY_ENGINE_SCRIPT = r'''
+_FAKE_ORCA_ENGINE_SCRIPT = r'''
 import sys, time, zipfile
 
 out_name, behaviour = sys.argv[1], sys.argv[2]
@@ -324,6 +336,13 @@ if behaviour == "fail":
     sys.exit(127)
 if behaviour == "crash":
     sys.exit(139)
+if behaviour == "refuse":
+    # OrcaSlicer 2.5.4 given a project of a newer Bambu Studio.
+    with open("result.json", "w") as f:
+        f.write('{"return_code": -24, "error_string": '
+                '"Unsupported 3MF version."}')
+    print("run found error, return -24, exit...")
+    sys.exit(232)
 with zipfile.ZipFile(out_name, "w") as z:
     z.writestr("Metadata/slice_info.config", """<?xml version="1.0" encoding="UTF-8"?>
 <config>
@@ -344,16 +363,16 @@ sys.exit(0)
 '''
 
 
-def make_fake_creality_engine(sandbox):
-    """Write the fake Creality engine script; returns its path.
+def make_fake_orca_engine(sandbox):
+    """Write the fake engine script; returns its path.
 
-    Use with a patched creality_engine.build_command, e.g.:
-        creality_engine.build_command = \
+    Use with a patched orca_engine.build_command, e.g.:
+        orca_engine.build_command = \
             lambda exe, project, plate, out: \
                 [sys.executable, str(script), out, "success"]
     """
-    script = Path(sandbox) / "fake_creality_engine.py"
-    script.write_text(_FAKE_CREALITY_ENGINE_SCRIPT, encoding="utf-8")
+    script = Path(sandbox) / "fake_orca_engine.py"
+    script.write_text(_FAKE_ORCA_ENGINE_SCRIPT, encoding="utf-8")
     return script
 
 
@@ -1026,13 +1045,14 @@ def real_prusa_exe():
 # ------------------------------------ fake OrcaSlicer and Anycubic
 
 def make_fake_orca(sandbox):
-    """A stub orca-slicer.exe with the mini Bambu library under
+    """A stub OrcaSlicer program with the mini Bambu library under
     resources\\profiles\\BBL plus a second, NOT installed vendor
     (Custom), and Orca's config folder under sandbox\\AppData with
     BBL as the one installed vendor and one user preset. Point
     %APPDATA% at sandbox\\AppData."""
     root = Path(sandbox) / "FakeOrcaSlicer"
-    exe = root / "orca-slicer.exe"
+    exe = root / ("orca-slicer.exe" if sys.platform == "win32"
+                  else "orca-slicer")
     root.mkdir(parents=True, exist_ok=True)
     exe.write_bytes(b"")
     profiles_dir = root / "resources" / "profiles"

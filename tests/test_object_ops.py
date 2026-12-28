@@ -47,7 +47,7 @@ import viewport
 import webui
 from errors import ProjectError
 from prusa_project import PrusaProjectSession
-from slicer_project import ProjectSession
+from support import ProjectSession
 import edit_bambu_3mf as engine
 
 COREONE = (support.REPO_ROOT / "testdata"
@@ -404,16 +404,14 @@ def setUpModule():
     projects = F.sandbox / "projects"
     projects.mkdir()
     F.project = support.copy_test_project(projects)
-    fake_exe = support.make_fake_studio(F.sandbox)
+    fake_exe = support.make_fake_orca(F.sandbox)
     F.old_config = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
-    config_store.save({"slicer": "bambu", "slicer_exe": str(fake_exe),
+    config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
                        "projects_dir": str(projects),
                        "known_printers": ["Bambu Lab H2C 0.4 nozzle"]})
     F.old_appdata = os.environ.get("APPDATA")
     os.environ["APPDATA"] = str(F.sandbox / "AppData")
-    support.write_studio_conf(os.environ["APPDATA"], {
-        "app": {}, "presets": {"machine": "Bambu Lab H2C 0.4 nozzle"}})
     server.state["session"] = None
     F.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     F.port = F.httpd.server_address[1]

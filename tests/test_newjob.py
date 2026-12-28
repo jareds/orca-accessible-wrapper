@@ -14,9 +14,10 @@ import unittest
 from pathlib import Path
 
 import support
-import engine_driver
+import orca_engine
 import newjob
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 
 class RemoveObjectsTests(unittest.TestCase):
@@ -307,8 +308,8 @@ class MarkObjectsTests(unittest.TestCase):
                       ms, "part names are left alone")
 
 
-@unittest.skipUnless(support.real_studio_exe(),
-                     "real Bambu Studio not installed")
+@unittest.skipUnless(support.real_orca_exe(),
+                     "OrcaSlicer not installed")
 class RealNewJobIntegrationTests(unittest.TestCase):
     """Donor + real STL -> real merge -> the created project SLICES.
 
@@ -328,14 +329,14 @@ class RealNewJobIntegrationTests(unittest.TestCase):
         stl = support.write_stl(*shape, sandbox / "extracted-model.stl")
 
         target = sandbox / "from-model.3mf"
-        notes = newjob.create_project(support.real_studio_exe(), donor,
+        notes = newjob.create_project(support.real_orca_exe(), donor,
                                       [stl], target)
         self.assertTrue(target.is_file(), notes)
         session = ProjectSession(target)
         self.assertEqual([o["name"] for o in session.objects()],
                          ["extracted-model.stl"])
 
-        job = engine_driver.SliceJob(support.real_studio_exe(), target)
+        job = orca_engine.SliceJob(support.real_orca_exe(), target)
         job.wait(600)
         self.assertEqual(job.status, "done",
                          msg=f"report: {job.report}")

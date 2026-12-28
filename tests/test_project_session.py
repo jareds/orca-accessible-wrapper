@@ -22,7 +22,9 @@ import zipfile
 
 import support
 import edit_bambu_3mf as engine
-from slicer_project import ProjectError, ProjectSession
+import slicer_project
+from slicer_project import ProjectError
+from support import ProjectSession
 
 
 class SessionCase(unittest.TestCase):
@@ -32,7 +34,7 @@ class SessionCase(unittest.TestCase):
         self.sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
         self.project = support.copy_test_project(self.sandbox)
-        self.fake_exe = support.make_fake_studio(self.sandbox)
+        self.fake_exe = support.make_fake_orca(self.sandbox)
 
     def session(self):
         return ProjectSession(self.project, slicer_exe=str(self.fake_exe))
@@ -339,7 +341,7 @@ class BackupTests(SessionCase):
         s.stage_setting("wall_loops", "3")
         s.save()
         backups = s.list_backups()
-        self.assertEqual(len(backups), ProjectSession.BACKUP_KEEP)
+        self.assertEqual(len(backups), slicer_project.ProjectSession.BACKUP_KEEP)
         names = " ".join(b["name"] for b in backups)
         self.assertNotIn("00.00.00", names, "the oldest must be pruned")
         self.assertNotIn("00.00.01", names)
@@ -504,17 +506,17 @@ class StructureCheckTests(SessionCase):
         notes = " ".join(self.session().structure_notes)
         self.assertIn("no filament-to-nozzle map", notes)
 
-    def test_an_unverified_studio_version_is_a_caution(self):
+    def test_an_unverified_orca_version_is_a_caution(self):
         self.mutate_project(
             engine.MODEL_ENTRY,
             '<metadata name="Application">BambuStudio-02.08.02.61'
             "</metadata>",
-            '<metadata name="Application">BambuStudio-03.00.00.01'
-            "</metadata>")
+            '<metadata name="Application">BambuStudio-02.08.02.61'
+            '</metadata><metadata name="OrcaSlicer">3.0.1</metadata>')
         s = self.session()
         notes = " ".join(s.structure_notes)
         self.assertIn("not been verified", notes)
-        self.assertIn("03.00", notes)
+        self.assertIn("3.0", notes)
         # A caution, not a refusal: the project still opens and edits.
         self.assertTrue(s.stage_setting("wall_loops", "3"))
 

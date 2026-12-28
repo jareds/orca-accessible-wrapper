@@ -17,7 +17,7 @@ import zipfile
 
 import support
 import engine_driver
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 
 def set_plates(project, *plates):

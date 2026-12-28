@@ -22,7 +22,8 @@ from backends import (anycubic_texts, bambu_texts, creality_texts,
 
 # PrusaSlicer has no plate types at all.
 UNVERIFIED = (prusa_texts,)
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 
 class Case(unittest.TestCase):

@@ -20,6 +20,7 @@ import unittest
 
 import support
 import engine_driver
+import orca_engine
 
 
 def patched_command(script, behaviour):
@@ -34,19 +35,19 @@ class DriverTests(unittest.TestCase):
     def setUp(self):
         self.sandbox = support.make_sandbox()
         self.project = support.copy_test_project(self.sandbox)
-        self.script = support.make_fake_engine(self.sandbox)
-        self._orig_build = engine_driver.build_command
+        self.script = support.make_fake_orca_engine(self.sandbox)
+        self._orig_build = orca_engine.build_command
         self._orig_timeout = engine_driver.TIMEOUT_S
 
     def tearDown(self):
-        engine_driver.build_command = self._orig_build
+        orca_engine.build_command = self._orig_build
         engine_driver.TIMEOUT_S = self._orig_timeout
         shutil.rmtree(self.sandbox, ignore_errors=True)
 
     def _job(self, behaviour, **kw):
-        engine_driver.build_command = patched_command(self.script,
+        orca_engine.build_command = patched_command(self.script,
                                                       behaviour)
-        return engine_driver.SliceJob("fake.exe", self.project, **kw)
+        return orca_engine.SliceJob("fake.exe", self.project, **kw)
 
     def test_success_run(self):
         job = self._job("success")
@@ -54,13 +55,11 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(job.status, "done")
         r = job.report
         self.assertTrue(r["ok"])
-        self.assertAlmostEqual(r["total_grams"], 37.87, places=2)
-        self.assertAlmostEqual(r["total_time_s"], 10502.27, places=1)
+        self.assertAlmostEqual(r["total_grams"], 132.52, places=2)
+        self.assertAlmostEqual(r["total_time_s"], 10111, places=1)
         out = job.output_file()
         self.assertTrue(out and out.is_file())
         self.assertEqual(out.parent.parent.name, "sliced")
-        self.assertTrue((job.out_dir / engine_driver.RESULT_NAME)
-                        .is_file())
         self.assertTrue((job.out_dir / engine_driver.CLI_LOG_NAME)
                         .is_file())
 
@@ -73,12 +72,12 @@ class DriverTests(unittest.TestCase):
         def build(exe, project_path, plate, out_name):
             seen["path"], seen["plate"] = project_path, plate
             return [sys.executable, str(self.script), out_name, "success"]
-        engine_driver.build_command = build
+        orca_engine.build_command = build
         folder = self.sandbox / "one-plate"
         folder.mkdir()
         copy = folder / self.project.name
         shutil.copy2(self.project, copy)
-        job = engine_driver.SliceJob("fake.exe", self.project, plate=3,
+        job = orca_engine.SliceJob("fake.exe", self.project, plate=3,
                                      engine_input=copy, engine_plate=1)
         job.wait(30)
         self.assertEqual(job.status, "done")
@@ -95,16 +94,23 @@ class DriverTests(unittest.TestCase):
         job.wait(30)
         self.assertEqual(job.status, "failed")
         self.assertFalse(job.report["ok"])
-        self.assertEqual(job.report["return_code"], -50)
-        self.assertIn("boundary of plate", job.report["error_string"])
+        self.assertEqual(job.report["return_code"], 127)
+        self.assertIn("Nothing to be sliced", job.report["error_string"])
         self.assertIsNone(job.output_file())
 
-    def test_ending_without_result_json_is_a_failure(self):
-        job = self._job("silent")
+    def test_the_reason_in_result_json_is_preferred(self):
+        job = self._job("refuse")
         job.wait(30)
         self.assertEqual(job.status, "failed")
-        self.assertIn("without writing its result file",
-                      job.report["problem"])
+        self.assertEqual(job.report["error_string"],
+                         "Unsupported 3MF version.")
+
+    def test_a_crash_without_words_is_a_failure(self):
+        job = self._job("crash")
+        job.wait(30)
+        self.assertEqual(job.status, "failed")
+        self.assertIn("without an error message",
+                      job.report["error_string"])
 
     def test_cancel_kills_the_engine(self):
         job = self._job("hang")
@@ -127,16 +133,16 @@ class DriverTests(unittest.TestCase):
         # in words, never with a traceback.
         fake_exe = self.sandbox / "not-an-engine.exe"
         fake_exe.write_bytes(b"")
-        job = engine_driver.SliceJob(fake_exe, self.project)
+        job = orca_engine.SliceJob(fake_exe, self.project)
         job.wait(30)
         self.assertEqual(job.status, "failed")
         self.assertIn("could not be started", job.report["problem"])
 
     def test_on_finish_callback_fires(self):
         seen = []
-        engine_driver.build_command = patched_command(self.script,
+        orca_engine.build_command = patched_command(self.script,
                                                       "success")
-        job = engine_driver.SliceJob("fake.exe", self.project,
+        job = orca_engine.SliceJob("fake.exe", self.project,
                                      on_finish=seen.append)
         job.wait(30)
         self.assertEqual(seen, [job])
@@ -195,18 +201,19 @@ class FriendlyDurationTests(unittest.TestCase):
         self.assertEqual(fd(10502), "2 hours 55 minutes")
 
 
-@unittest.skipUnless(support.real_studio_exe(),
-                     "real Bambu Studio not installed")
+@unittest.skipUnless(support.real_orca_exe(),
+                     "OrcaSlicer not installed")
 class RealEngineIntegrationTests(unittest.TestCase):
     """Slices the committed blind-Benchy project with the REAL CLI
-    (about a minute). This is the contract pin: if a Studio update
-    changes the CLI's flags or result.json, this fails first."""
+    (about a minute). This is the contract pin: if an OrcaSlicer update
+    changes the CLI's flags or the output file, this fails first."""
 
     def test_slices_the_committed_benchy_project(self):
         sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
-        project = support.copy_test_project(sandbox)
-        job = engine_driver.SliceJob(support.real_studio_exe(), project)
+        project = sandbox / "benchy.3mf"
+        shutil.copy2(support.ORCA_PROJECT, project)
+        job = orca_engine.SliceJob(support.real_orca_exe(), project)
         job.wait(600)
         self.assertEqual(job.status, "done",
                          msg=f"report: {job.report}")
@@ -215,3 +222,12 @@ class RealEngineIntegrationTests(unittest.TestCase):
         self.assertGreater(r["total_time_s"], 1000)
         out = job.output_file()
         self.assertTrue(out and out.stat().st_size > 100000)
+
+    def test_a_project_of_a_newer_bambu_studio_is_refused_in_words(self):
+        sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
+        project = support.copy_test_project(sandbox)
+        job = orca_engine.SliceJob(support.real_orca_exe(), project)
+        job.wait(600)
+        self.assertEqual(job.status, "failed")
+        self.assertIn("Unsupported 3MF version", job.report["error_string"])

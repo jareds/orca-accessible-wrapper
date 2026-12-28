@@ -1,11 +1,11 @@
 """Tests for profiles.py - preset library reading and key scoping.
 
 Scope classification feeds the different_settings_to_system slots; a
-wrong scope means Bambu Studio silently discards an edit, so both the
+wrong scope means the slicer silently discards an edit, so both the
 library-learned path and the no-library fallback are covered.
 
 Runs fully offline against the fake library; a few integration checks
-run extra only when a real Bambu Studio install is present.
+run extra only when a real OrcaSlicer install is present.
 """
 
 import json
@@ -14,7 +14,10 @@ import shutil
 import unittest
 
 import support
+import backends
 import profiles
+
+ORCA = backends.get_backend("orca").profiles
 
 
 class FakeLibraryTests(unittest.TestCase):
@@ -22,7 +25,7 @@ class FakeLibraryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sandbox = support.make_sandbox()
-        cls.exe = str(support.make_fake_studio(cls.sandbox))
+        cls.exe = str(support.make_fake_orca(cls.sandbox))
 
     @classmethod
     def tearDownClass(cls):
@@ -75,51 +78,51 @@ class FallbackScopeTests(unittest.TestCase):
             profiles.resolve_preset(None, "process", "anything")
 
 
-@unittest.skipUnless(support.real_studio_exe(),
-                     "real Bambu Studio not installed")
-class RealStudioIntegrationTests(unittest.TestCase):
+@unittest.skipUnless(support.real_orca_exe(),
+                     "OrcaSlicer not installed")
+class RealOrcaIntegrationTests(unittest.TestCase):
     """Read-only checks against the genuine installed profile library."""
 
     @classmethod
     def setUpClass(cls):
-        cls.exe = support.real_studio_exe()
+        cls.exe = str(support.real_orca_exe())
 
     def test_the_real_library_lists_machines(self):
-        names = profiles.list_presets(self.exe, "machine")
+        names = ORCA.list_presets(self.exe, "machine")
         self.assertTrue(names, "no machine presets found in the real "
-                               "library - did Studio's layout change?")
+                               "library - did OrcaSlicer's layout change?")
 
     def test_the_test_projects_profile_resolves(self):
-        merged = profiles.resolve_preset(self.exe, "process",
+        merged = ORCA.resolve_preset(self.exe, "process",
                                          "0.20mm Standard @BBL H2C")
         self.assertIn("wall_loops", merged)
 
     def test_real_library_scopes_match_expectations(self):
-        self.assertEqual(profiles.scope_of(self.exe, "nozzle_temperature"),
+        self.assertEqual(ORCA.scope_of(self.exe, "nozzle_temperature"),
                          "filament")
-        self.assertEqual(profiles.scope_of(self.exe, "wall_loops"),
+        self.assertEqual(ORCA.scope_of(self.exe, "wall_loops"),
                          "process")
 
 
 class UserPresetTests(unittest.TestCase):
-    """Presets the user saved in Studio: %APPDATA%\\BambuStudio\\user.
+    """Presets the user saved in OrcaSlicer: %APPDATA%\\OrcaSlicer\\user.
 
     They have no "instantiation" flag, and their "inherits" chains lead
     into the system library or into other user presets. Format probed on
-    the real machine 2026-08-30 (user\\<account id>\\<scope>\\<name>.json
+    the real machine 2026-08-30 (user\\default\\<scope>\\<name>.json
     with a "name" field).
     """
 
     def setUp(self):
         self.sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
-        self.exe = str(support.make_fake_studio(self.sandbox))
+        self.exe = str(support.make_fake_orca(self.sandbox))
         self._old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(self.sandbox / "AppData")
         self.addCleanup(self._restore_appdata)
-        folder = (self.sandbox / "AppData" / "BambuStudio" / "user"
-                  / "1234567890" / "filament")
-        folder.mkdir(parents=True)
+        folder = (self.sandbox / "AppData" / "OrcaSlicer" / "user"
+                  / "default" / "filament")
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "My Special PLA.json").write_text(json.dumps({
             "name": "My Special PLA",
             "inherits": "Bambu PLA Matte @BBL H2C",
@@ -138,31 +141,31 @@ class UserPresetTests(unittest.TestCase):
             os.environ["APPDATA"] = self._old_appdata
 
     def test_user_presets_are_listed_per_scope(self):
-        self.assertEqual(profiles.list_user_presets("filament"),
+        self.assertEqual(ORCA.list_user_presets("filament"),
                          ["My Special PLA", "My Special PLA hotter"])
-        self.assertEqual(profiles.list_user_presets("machine"), [])
+        self.assertEqual(ORCA.list_user_presets("machine"), [])
 
     def test_resolving_walks_from_user_into_the_system_library(self):
-        merged = profiles.resolve_preset(self.exe, "filament",
+        merged = ORCA.resolve_preset(self.exe, "filament",
                                          "My Special PLA")
         self.assertEqual(merged["nozzle_temperature"], ["215"])  # own
         self.assertEqual(merged["fan_max_speed"], ["100"])       # system
 
     def test_a_user_preset_may_inherit_another_user_preset(self):
-        merged = profiles.resolve_preset(self.exe, "filament",
+        merged = ORCA.resolve_preset(self.exe, "filament",
                                          "My Special PLA hotter")
         self.assertEqual(merged["fan_max_speed"], ["80"])
         self.assertEqual(merged["nozzle_temperature"], ["215"])
 
     def test_unknown_names_still_raise_a_friendly_error(self):
-        with self.assertRaises(profiles.ProfileError):
-            profiles.resolve_preset(self.exe, "filament", "No Such Preset")
+        with self.assertRaises(ORCA.ProfileError):
+            ORCA.resolve_preset(self.exe, "filament", "No Such Preset")
 
     def test_no_user_folder_means_empty_lists_not_errors(self):
         os.environ["APPDATA"] = str(self.sandbox / "NoSuchAppData")
-        self.assertEqual(profiles.list_user_presets("filament"), [])
+        self.assertEqual(ORCA.list_user_presets("filament"), [])
         # System resolving is unaffected.
-        merged = profiles.resolve_preset(self.exe, "filament",
+        merged = ORCA.resolve_preset(self.exe, "filament",
                                          "Bambu PLA Matte @BBL H2C")
         self.assertEqual(merged["nozzle_temperature"], ["230"])
 

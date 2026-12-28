@@ -48,14 +48,14 @@ and Anycubic Slicer Next, which share this driver, keep the old form.
 
 import re
 import shutil
-import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-import engine_driver
-from engine_driver import (CLI_LOG_NAME, KEEP_RUNS,  # noqa: F401
-                           TIMEOUT_S, friendly_duration, prune_runs)
+import orca_engine
+from orca_engine import (CLI_LOG_NAME, KEEP_RUNS,  # noqa: F401
+                         _failure_report, extract_error, friendly_duration,
+                         parse_sliced_3mf, prune_runs)
 
 
 # The folder (inside the run folder) Creality Print 7.3 writes its
@@ -84,7 +84,7 @@ def uses_cli_form(exe):
     return Path(str(exe)).name.lower() == "crealityprint.exe"
 
 
-class SliceJob(engine_driver.SliceJob):
+class SliceJob(orca_engine.SliceJob):
     """The proven job runner with Creality's outcome judgement."""
 
     # None until known: True = the 7.3 form, False = the old form.
@@ -122,22 +122,7 @@ class SliceJob(engine_driver.SliceJob):
                     report["out_dir"] = str(self.out_dir)
                     self._finish("failed", report)
                     return
-        out = self.output_file()
-        if rc == 0 and out:
-            try:
-                report = parse_sliced_3mf(out)
-            except Exception as e:
-                report = _failure_report(rc, (
-                    "The engine produced a file whose slice "
-                    f"information could not be read ({e})."))
-            report["out_dir"] = str(self.out_dir)
-            self._finish("done" if report["ok"] else "failed", report)
-            return
-        problem = extract_error(self.out_dir / CLI_LOG_NAME, rc)
-        report = _failure_report(rc, problem)
-        report["out_dir"] = str(self.out_dir)
-        self._finish("failed", report)
-
+        super()._finish_from_result()
 
     def _cli_refused(self):
         try:
@@ -249,96 +234,3 @@ def pack_plates(project, plates_dir, out_path):
     part.replace(out_path)
     shutil.rmtree(plates_dir, ignore_errors=True)
     return out_path
-
-
-def _failure_report(rc, problem):
-    return {
-        "ok": False,
-        "return_code": rc,
-        "error_string": problem,
-        "plates": [],
-        "total_time_s": 0.0,
-        "total_grams": 0.0,
-        "warnings": [],
-    }
-
-
-def parse_sliced_3mf(path):
-    """Metadata/slice_info.config of a produced .gcode.3mf -> the
-    same report shape engine_driver.parse_result builds, so the one
-    report page renders both engines' results."""
-    with zipfile.ZipFile(path) as z:
-        root = ET.fromstring(z.read("Metadata/slice_info.config"))
-    report = {
-        "ok": True,
-        "return_code": 0,
-        "error_string": "",
-        "plates": [],
-        "total_time_s": 0.0,
-        "total_grams": 0.0,
-        "warnings": [],
-    }
-    for plate in root.iter("plate"):
-        meta = {m.get("key"): m.get("value")
-                for m in plate.findall("metadata")}
-        pid = meta.get("index") or "1"
-        time_s = float(meta.get("prediction") or 0.0)
-        filaments = []
-        for f in plate.findall("filament"):
-            try:
-                slot = int(f.get("id"))
-            except (TypeError, ValueError):
-                slot = f.get("id")
-            filaments.append(
-                {"slot": slot, "grams": float(f.get("used_g") or 0.0)})
-        objects = [{"name": o.get("name") or f"object {o.get('id')}",
-                    "triangles": None}
-                   for o in plate.findall("object")]
-        warning = ""
-        if str(meta.get("outside", "")).lower() == "true":
-            warning = ("Something on this plate ends outside the "
-                       "printable area.")
-        report["plates"].append({
-            "id": pid,
-            "time_s": time_s,
-            "filaments": filaments,
-            "features": [],   # Creality's output has no breakdown
-            "objects": objects,
-            "warning": warning,
-        })
-        report["total_time_s"] += time_s
-        report["total_grams"] += sum(f["grams"] for f in filaments)
-        if warning:
-            report["warnings"].append(f"Plate {pid}: {warning}")
-    return report
-
-
-# Lines in the CLI log that carry no information about what went wrong.
-_NOISE = re.compile(
-    r"OpenGL probe|Initializing StaticPrintConfigs|"
-    r"crealityprint_main start|Function took|^\s*$|"
-    r"Slic3r::CLI::run found error")
-# The "[stamp] [thread] [level]" prefix in front of every logged line.
-_PREFIX = re.compile(r"^\[[^\]]*\]\s*\[[^\]]*\]\s*\[\w+\]\s*")
-
-
-def extract_error(log_path, rc):
-    """The engine's own last meaningful words from the stdout log."""
-    try:
-        text = log_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        text = ""
-    meaningful = []
-    # The log's first line is the echoed command, never engine output.
-    for line in text.splitlines()[1:]:
-        line = _PREFIX.sub("", line).strip()
-        if line and not _NOISE.search(line):
-            meaningful.append(line)
-    # The reason is logged right before the CLI gives up, so the last
-    # meaningful line is the one to quote - but a crash (the upstream
-    # segfault) says nothing at all.
-    if meaningful and "start memory info" not in meaningful[-1]:
-        return meaningful[-1]
-    return ("The engine stopped without an error message "
-            + (f"(exit code {rc}). " if rc is not None else ". ")
-            + "Its captured output is kept with the run.")

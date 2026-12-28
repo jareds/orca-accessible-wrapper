@@ -34,13 +34,11 @@ def setUpModule():
     F.projects_dir = F.sandbox / "projects"
     F.projects_dir.mkdir()
     F.project = support.copy_test_project(F.projects_dir)
-    F.fake_exe = support.make_fake_studio(F.sandbox)
+    F.fake_exe = support.make_fake_orca(F.sandbox)
     F.old_config = config_store.CONFIG_PATH
     config_store.CONFIG_PATH = F.sandbox / "config.json"
     F.old_appdata = os.environ.get("APPDATA")
     os.environ["APPDATA"] = str(F.sandbox / "AppData")
-    support.write_studio_conf(os.environ["APPDATA"], {
-        "app": {}, "presets": {"machine": "Bambu Lab H2C 0.4 nozzle"}})
     server.state["session"] = None
     F.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     F.port = F.httpd.server_address[1]
@@ -75,7 +73,7 @@ def request(method, url, form=None):
 
 
 def configured(**extra):
-    config = {"slicer": "bambu", "slicer_exe": str(F.fake_exe),
+    config = {"slicer": "orca", "slicer_exe": str(F.fake_exe),
               "projects_dir": str(F.projects_dir),
               "known_printers": ["Bambu Lab H2C 0.4 nozzle"]}
     config.update(extra)
@@ -104,13 +102,13 @@ class TestTourOverHttp(unittest.TestCase):
             self.assertIn(f"Open the {name} tab", body)
         self.assertIn('id="tab-review"', body)
         self.assertIn("Landmarks", body)
-        self.assertIn("Bambu Studio", body)
+        self.assertIn("OrcaSlicer", body)
         self.assertNotIn("Skip the tour", body)
 
     def test_first_setup_leads_into_the_tour_and_only_once(self):
         config_store.save({})
         status, headers, _b = request("POST", "/setup", {
-            "slicer": "bambu", "slicer_exe": str(F.fake_exe),
+            "slicer": "orca", "slicer_exe": str(F.fake_exe),
             "projects_dir": str(F.projects_dir)})
         self.assertEqual(status, 303)
         self.assertTrue(headers["Location"].startswith("/tour?first=1"))
@@ -124,7 +122,7 @@ class TestTourOverHttp(unittest.TestCase):
         self.assertTrue(config_store.load().get("tour_seen"))
 
         status, headers, _b = request("POST", "/setup", {
-            "slicer": "bambu", "slicer_exe": str(F.fake_exe),
+            "slicer": "orca", "slicer_exe": str(F.fake_exe),
             "projects_dir": str(F.projects_dir)})
         self.assertTrue(headers["Location"].startswith("/?msg="))
 

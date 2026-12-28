@@ -30,7 +30,7 @@ import server
 import viewport
 import webui
 from prusa_project import PrusaProjectSession
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 COREONE = (support.REPO_ROOT / "testdata"
            / "blind-benchy-core-one-built-by-accessslice-from-"
@@ -300,10 +300,10 @@ class HttpTests(unittest.TestCase):
         projects_dir = H.sandbox / "projects"
         projects_dir.mkdir()
         cls.project = support.copy_test_project(projects_dir)
-        fake_exe = support.make_fake_studio(H.sandbox)
+        fake_exe = support.make_fake_orca(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
-        config_store.save({"slicer": "bambu", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         H.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(H.sandbox / "AppData")

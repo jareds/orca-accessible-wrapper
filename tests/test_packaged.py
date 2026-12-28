@@ -53,10 +53,10 @@ class TestPackagedProgram(unittest.TestCase):
         projects = cls.sandbox / "projects"
         projects.mkdir()
         cls.project = support.copy_test_project(projects)
-        fake_exe = support.make_fake_studio(cls.sandbox)
+        fake_exe = support.make_fake_orca(cls.sandbox)
         (appdata / "Orca-Accessible-Wrapper").mkdir(parents=True)
         (appdata / "Orca-Accessible-Wrapper" / "config.json").write_text(json.dumps({
-            "slicer": "bambu",
+            "slicer": "orca",
             "slicer_exe": str(fake_exe),
             "projects_dir": str(projects),
             "known_printers": ["Bambu Lab H2C 0.4 nozzle"],

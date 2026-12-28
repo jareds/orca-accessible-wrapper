@@ -15,7 +15,8 @@ import unittest
 
 import support
 import edit_bambu_3mf as engine
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 
 def raw_nums(path, objectid="2"):

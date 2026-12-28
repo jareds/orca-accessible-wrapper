@@ -29,7 +29,9 @@ import edit_bambu_3mf as engine
 import geometry
 import server
 import webui
-from slicer_project import ProjectError, ProjectSession
+import slicer_project
+from slicer_project import ProjectError
+from support import ProjectSession
 
 
 # ------------------------------------------------- synthetic fixtures
@@ -309,7 +311,7 @@ class ChosenSideDownTests(ProjectCase):
                                before[5] - before[2], places=3)
 
     def test_every_side_turns_and_lands_on_the_plate(self):
-        for side in ProjectSession.LAY_SIDES:
+        for side in slicer_project.ProjectSession.LAY_SIDES:
             s = ProjectSession(self.project)
             changed = s.stage_orient("2", side=side)
             if not changed:
@@ -440,10 +442,10 @@ class AutoPlacementHttpTests(unittest.TestCase):
         projects_dir = H.sandbox / "projects"
         projects_dir.mkdir()
         cls.project = support.copy_test_project(projects_dir)
-        fake_exe = support.make_fake_studio(H.sandbox)
+        fake_exe = support.make_fake_orca(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
-        config_store.save({"slicer": "bambu", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         H.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(H.sandbox / "AppData")

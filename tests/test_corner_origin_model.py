@@ -35,7 +35,7 @@ import edit_bambu_3mf as engine
 import geometry
 import server
 import webui
-from slicer_project import ProjectSession
+from support import ProjectSession
 
 SHIFT = (60.0, 40.0)
 
@@ -135,10 +135,10 @@ class PlacementFormTests(unittest.TestCase):
         projects_dir.mkdir()
         cls.project = support.copy_test_project(projects_dir)
         shift_part(cls.project, *SHIFT)
-        fake_exe = support.make_fake_studio(cls.sandbox)
+        fake_exe = support.make_fake_orca(cls.sandbox)
         cls.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = cls.sandbox / "config.json"
-        config_store.save({"slicer": "bambu", "slicer_exe": str(fake_exe),
+        config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
                            "projects_dir": str(projects_dir)})
         cls.old_appdata = os.environ.get("APPDATA")
         os.environ["APPDATA"] = str(cls.sandbox / "AppData")

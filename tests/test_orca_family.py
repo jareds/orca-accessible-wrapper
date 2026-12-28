@@ -37,7 +37,7 @@ from pathlib import Path
 import support
 import backends
 import config_store
-import creality_engine
+import orca_engine
 import edit_bambu_3mf as engine
 import geometry
 import orca_family
@@ -83,7 +83,7 @@ class BackendSurfaceTests(SandboxCase):
             self.assertEqual(b.id, bid)
             self.assertEqual(b.display_name, name)
             self.assertTrue(b.supported)
-            self.assertIs(b.engine, creality_engine)
+            self.assertIs(b.engine, orca_engine)
             self.assertIsNone(b.printer_switch)
             self.assertIsNone(b.lan)
             self.assertIn("slice", b.texts.SHORTCUTS)
@@ -286,7 +286,7 @@ class OrcaOverHttpTests(unittest.TestCase):
         cls.project = projects_dir / "benchy.3mf"
         shutil.copy2(ORCA_SPECIMEN, cls.project)
         fake_exe = support.make_fake_orca(H.sandbox)
-        H.script = support.make_fake_creality_engine(H.sandbox)
+        H.script = support.make_fake_orca_engine(H.sandbox)
         H.old_config_path = config_store.CONFIG_PATH
         config_store.CONFIG_PATH = H.sandbox / "config.json"
         config_store.save({"slicer": "orca", "slicer_exe": str(fake_exe),
@@ -347,9 +347,9 @@ class OrcaOverHttpTests(unittest.TestCase):
         self.assertIn("Ctrl+R", body)
         status, body, _l = self.request("GET", "/start")
         self.assertIn("Start from a model file", body)
-        original = creality_engine.build_command
+        original = orca_engine.build_command
         script = H.script
-        creality_engine.build_command = \
+        orca_engine.build_command = \
             lambda exe, project, plate, out: \
             [sys.executable, str(script), out, "success"]
         try:
@@ -362,7 +362,7 @@ class OrcaOverHttpTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("benchy.gcode.3mf", body)
         finally:
-            creality_engine.build_command = original
+            orca_engine.build_command = original
 
 
 # ------------------------------------------------------ real programs

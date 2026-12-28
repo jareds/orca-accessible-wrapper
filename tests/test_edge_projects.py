@@ -19,7 +19,8 @@ import support
 import edit_bambu_3mf as engine
 import webui
 from settings_catalog import TABS
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 # A presets-tab view with nothing in it - the tab must cope.
 EMPTY_PRESET_VIEW = {
@@ -58,7 +59,7 @@ class EdgeCase(unittest.TestCase):
         self.sandbox = support.make_sandbox()
         self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
         self.project = support.copy_test_project(self.sandbox)
-        self.fake_exe = support.make_fake_studio(self.sandbox)
+        self.fake_exe = support.make_fake_orca(self.sandbox)
 
     def mutate(self, entry_name, old, new):
         entries = engine.load_entries(self.project)

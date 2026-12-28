@@ -17,7 +17,8 @@ from pathlib import Path
 import support
 import webui
 import edit_bambu_3mf as engine
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 # The large real specimens are not in the repository; a developer who
 # has them points ORCA_WRAPPER_SPECIMENS at their folder.

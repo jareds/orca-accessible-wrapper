@@ -14,7 +14,8 @@ import unittest
 
 import support
 import edit_bambu_3mf as engine
-from slicer_project import ProjectError, ProjectSession
+from slicer_project import ProjectError
+from support import ProjectSession
 
 SPECIMEN = (support.REPO_ROOT / "testdata"
             / "cane-per-object-overrides-saved-from-bambu-studio.3mf")

@@ -2,8 +2,8 @@
 
 OrcaSlicer and Anycubic Slicer Next are configured through a Flavour
 (orca_family.Flavour); everything else is shared: the Bambu project
-session with the flavour's profiles and compat, the Creality engine
-driver (exit code + slice_info.config judgement, which is what these
+session with the flavour's profiles and compat, the engine driver
+(exit code + slice_info.config judgement, which is what these
 CLIs produce), the preset-or-donor project builder, Bambu's settings
 catalog and pre-flight key table.
 """
@@ -11,8 +11,8 @@ catalog and pre-flight key table.
 import subprocess
 from pathlib import Path
 
-import creality_engine
 import noconsole
+import orca_engine
 import orca_family
 import preflight
 import settings_catalog
@@ -27,7 +27,7 @@ class OrcaFamilyBackend(SlicerBackend):
 
     ProjectError = slicer_project.ProjectError
     catalog = settings_catalog
-    engine = creality_engine
+    engine = orca_engine
     printer_switch = None
     lan = None
     preflight = preflight

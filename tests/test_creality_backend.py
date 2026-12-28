@@ -202,7 +202,7 @@ class TestEngine(unittest.TestCase):
                         ignore_errors=True)
         self.project = self.sandbox / "dodecagon.3mf"
         shutil.copy2(SPECIMEN, self.project)
-        self.script = support.make_fake_creality_engine(self.sandbox)
+        self.script = support.make_fake_orca_engine(self.sandbox)
         self._original = creality_engine.build_command
 
     def tearDown(self):
@@ -268,7 +268,7 @@ class TestCreality73Engine(unittest.TestCase):
         self.project = self.sandbox / "dodecagon.3mf"
         shutil.copy2(SPECIMEN, self.project)
         self.cli = support.make_fake_creality_cli_engine(self.sandbox)
-        self.old = support.make_fake_creality_engine(self.sandbox)
+        self.old = support.make_fake_orca_engine(self.sandbox)
         self.addCleanup(setattr, creality_engine, "build_command",
                         creality_engine.build_command)
         self.addCleanup(setattr, creality_engine, "build_cli_command",

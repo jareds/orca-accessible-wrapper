@@ -20,8 +20,9 @@ import zipfile
 import support
 import layer_events
 import webui
-import engine_driver
-from slicer_project import ProjectError, ProjectSession, one_plate_copy
+import orca_engine
+from slicer_project import ProjectError, one_plate_copy
+from support import ProjectSession
 
 GENUINE = """<?xml version="1.0" encoding="utf-8"?>
 <custom_gcodes_per_layer>
@@ -327,19 +328,20 @@ class TabTests(Case):
         self.assertIn("layers", webui.TOUR_TABS)
 
 
-@unittest.skipUnless(support.real_studio_exe(),
-                     "Bambu Studio not installed")
+@unittest.skipUnless(support.real_orca_exe(),
+                     "OrcaSlicer not installed")
 class RealSliceTests(Case):
-    """The proof: the real engine pauses and changes filament where
-    Orca-Accessible-Wrapper says (about a minute)."""
+    """The proof: the real engine pauses where Orca-Accessible-Wrapper
+    says. (OrcaSlicer's project here has one filament, so a filament
+    change is covered by the file-format tests only.)"""
 
-    def test_pause_and_change_are_in_the_gcode(self):
+    def test_the_pause_is_in_the_gcode(self):
+        shutil.copy2(support.ORCA_PROJECT, self.project)
         s = ProjectSession(self.project)
         s.stage_layer_event("1", "pause", "10")
-        s.stage_layer_event("1", "change", "20", 4)
         s.save()
-        job = engine_driver.SliceJob(support.real_studio_exe(),
-                                     self.project, plate=1)
+        job = orca_engine.SliceJob(support.real_orca_exe(),
+                                   self.project, plate=1)
         job.wait(900)
         self.assertEqual(job.status, "done", job.report)
         with zipfile.ZipFile(job.output_file()) as z:
@@ -352,9 +354,6 @@ class RealSliceTests(Case):
         self.assertLess(body.rindex("; Z_HEIGHT: 10.2\n", 0, pause),
                         pause)
         self.assertGreater(body.index("; Z_HEIGHT: 10.4\n"), pause)
-        change = body.index("M620 S3A")
-        self.assertLess(body.index("; Z_HEIGHT: 20.2\n"), change)
-        self.assertGreater(body.index("; Z_HEIGHT: 20.4\n"), change)
         self.assertEqual(body.count("; PAUSE_PRINTING"), 1)
 
 
