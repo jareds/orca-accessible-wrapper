@@ -1689,8 +1689,8 @@ class ProjectSession:
                    and c.get("drop_only") for c in self.pending)
 
     def stage_arrange(self, plate_id=None):
-        """Stage a fresh spot for every object on one plate so nothing
-        overlaps: biggest first, at least ARRANGE_GAP_MM of air between
+        """Stage a fresh spot for every object on one plate, staged
+        copies and added models included, so nothing overlaps: biggest first, at least ARRANGE_GAP_MM of air between
         objects, the whole layout centred on the plate. Heights are
         left alone. Returns (staged_count, notes) - notes are honest
         remarks to speak alongside the result. Raises ProjectError
@@ -1723,6 +1723,7 @@ class ProjectSession:
             # record is missing (seen in externally assembled files).
             origin = (0.0, 0.0)
             group = objs
+            plate_id = plates[0]["id"] if plates else None
         if not group:
             raise ProjectError("There is nothing on this plate to "
                                "arrange.")
@@ -1745,20 +1746,24 @@ class ProjectSession:
                 notes.append(f"The shape of {o['name']} could not be "
                              "read, so a 50 by 50 mm footprint was "
                              "assumed for it.")
+        waiting = self._waiting_on(plate_id)
+        sizes += [size for _c, _i, _name, size in waiting]
+        names = ([o["name"] for o in group]
+                 + [name for _c, _i, name, _size in waiting])
         spots = geometry.arrange_rects(sizes, size[0], size[1],
                                        keepout=self._front_left_keepout())
         if spots is None:
-            named = [(o["name"], s) for o, s in zip(group, sizes)]
+            named = list(zip(names, sizes))
             raise ProjectError(
-                f"The {len(group)} objects do not all fit on one plate "
+                f"The {len(names)} objects do not all fit on one plate "
                 f"with {geometry.ARRANGE_GAP_MM:g} mm of air between "
                 "them. " + self._size_sentence(named, size)
                 + " Use the button that spills onto new plates, move "
                 "some to another plate, or scale something down.")
         notes.extend(self.edge_notes(
-            [(o["name"], s, spot) for o, s, spot in zip(group, sizes, spots)],
-            size))
-        staged = 0
+            list(zip(names, sizes, spots)), size))
+        staged = self._place_waiting(
+            waiting, [(plate_id, cx, cy) for cx, cy in spots[len(group):]])
         for o, (cx, cy), (ox, oy) in zip(group, spots, offsets):
             if self.stage_move(o["id"], origin[0] + cx - ox,
                                origin[1] + cy - oy):
@@ -1934,6 +1939,42 @@ class ProjectSession:
                 if plate_of.get(o["id"]) == plate_id
                 and o["id"] not in removed]
 
+    def _waiting_on(self, plate_id):
+        """The copies and added models already staged onto a plate, as
+        (change, index in it, name, (w, d)). They are no objects of the
+        project before the save, but their spots are taken: whatever
+        lays the plate out has to lay them out too."""
+        found = []
+        for c in self.pending:
+            if c["kind"] not in ("copy", "add_model"):
+                continue
+            for i, (key, _x, _y) in enumerate(c["placements"]):
+                if key == plate_id:
+                    size = (self._footprint(c["objectid"])[0]
+                            if c["kind"] == "copy" else c["sizes"][i])
+                    found.append((c, i, c["names"][i], size))
+        return found
+
+    def _place_waiting(self, waiting, placements):
+        """Give what _waiting_on found its new spots; returns how many
+        changed."""
+        changed = 0
+        for (c, i, _name, _size), spot in zip(waiting, placements):
+            changed += c["placements"][i] != spot
+            c["placements"][i] = spot
+            if c["kind"] == "copy":
+                # The object may have been turned since it was copied.
+                c["offset"] = self._footprint(c["objectid"])[1]
+                c["new"] = self._copies_words(c["placements"])
+        return changed
+
+    @staticmethod
+    def _copies_words(placements):
+        new_plates = len({k for k, _x, _y in placements
+                          if isinstance(k, tuple)})
+        return (f"{len(placements)} more, placed by arranging"
+                + (f" ({new_plates} on new plates)" if new_plates else ""))
+
     def _size_sentence(self, named_sizes, size):
         """The honest arithmetic behind a refusal to arrange."""
         parts = [f"{n} {w:g} by {d:g} mm" for n, (w, d) in named_sizes]
@@ -1948,7 +1989,8 @@ class ProjectSession:
 
     def _plan_layout(self, plate_id, members, extra_sizes, spill):
         """Arrange members (objects) plus extra footprints on one
-        plate, spilling onto new plates when allowed. Returns
+        plate, spilling onto new plates when allowed. What is already
+        staged onto the plate is laid out along with them. Returns
         (per-item [(plate_key, lx, ly)], member offsets, notes)."""
         size = self.plate_size()
         if not size:
@@ -1963,7 +2005,9 @@ class ProjectSession:
             named.append((o["name"], (w, d)))
             if note:
                 notes.append(note)
-        for name, (w, d) in extra_sizes:
+        waiting = self._waiting_on(plate_id)
+        for name, (w, d) in (list(extra_sizes)
+                             + [(n, s) for _c, _i, n, s in waiting]):
             sizes.append((w, d))
             named.append((name, (w, d)))
         keepout = self._front_left_keepout()
@@ -1998,7 +2042,9 @@ class ProjectSession:
         notes.extend(self.edge_notes(
             [(n, s, (cx, cy)) for (n, s), (_k, cx, cy)
              in zip(named, placements)], size))
-        return placements, offsets, notes
+        own = len(placements) - len(waiting)
+        self._place_waiting(waiting, placements[own:])
+        return placements[:own], offsets, notes
 
     def _stage_member_placements(self, members, placements, offsets):
         """Stage moves / new-plate moves for existing objects."""
@@ -2087,14 +2133,11 @@ class ProjectSession:
         self._stage_member_placements(
             members, placements[:len(members)], offsets)
         copy_places = placements[len(members):]
-        new_plates = len({k for k, _x, _y in copy_places
-                          if isinstance(k, tuple)})
         self.pending.append({
             "kind": "copy", "objectid": objectid, "count": count,
             "names": copy_names,
             "placements": copy_places, "offset": offset,
-            "old": "1 of it", "new": f"{count} more, placed by arranging"
-            + (f" ({new_plates} on new plates)" if new_plates else ""),
+            "old": "1 of it", "new": self._copies_words(copy_places),
             "label": f"Copies of {name}"})
         return count, notes
 
@@ -2184,6 +2227,7 @@ class ProjectSession:
             "kind": "add_model", "source": str(source),
             "source_ids": [o["id"] for o in src_objs],
             "names": [o["name"] for o in src_objs],
+            "sizes": [size for _name, size in extra],
             "offsets": offsets_src, "placements": new_places,
             "old": "not in the project",
             "new": "added and placed by arranging",
