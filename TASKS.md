@@ -147,6 +147,9 @@ OrcaSlicer can finish a slice and still warn about it, for example that
 the bed is too warm for the filament in a closed printer. The report
 does not show these warnings.
 
+- OrcaSlicer 2.5.4 writes its list of warnings (`result.json`) on Linux
+  only, so on Windows they have to come from somewhere else.
+
 ## 8. A window of its own on Linux
 
 On Linux the program runs only in a browser or as a server.

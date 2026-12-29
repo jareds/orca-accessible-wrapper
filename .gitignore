@@ -20,3 +20,6 @@ packaging/signing.json
 # The mise environment and the slicer it downloads (mise.toml)
 .venv/
 .tools/
+
+# Settings for one machine only; can hold secrets such as a GitHub token
+mise.local.toml

@@ -115,6 +115,29 @@ class DriverTests(unittest.TestCase):
             "There are some incorrect slicing parameters. Layer height "
             "cannot exceed nozzle diameter.")
 
+    def test_on_windows_the_exit_code_gives_the_reason(self):
+        # OrcaSlicer 2.5.4 writes result.json on Linux only. This is
+        # what it printed on a Windows without a graphics driver.
+        log = self.sandbox / "log.txt"
+        no_result = self.sandbox / "result.json"
+        log.write_text("orca-slicer.exe --slice 0\n\n"
+                       "Loading MESA OpenGL library: C:\\mesa\\opengl32.dll\n"
+                       "MESA OpenGL library was not loaded\n"
+                       "Slic3r::CLI::run found error, exit\n",
+                       encoding="utf-8")
+        reason = orca_engine.failure_reason(no_result, log, 2 ** 32 - 24)
+        self.assertTrue(reason.startswith("Unsupported 3MF version."),
+                        reason)
+        self.assertNotIn("MESA", reason)
+        # A crash (access violation) has no reason of OrcaSlicer's.
+        self.assertIn("without an error message", orca_engine.failure_reason(
+            no_result, log, 0xC0000005))
+
+    def test_other_exit_codes_are_not_read_as_reasons(self):
+        # Killed by a signal on Linux; cut to one byte; not given.
+        for rc in (-11, 232, 0, 1, None, 2 ** 32 - 1):
+            self.assertEqual(orca_engine.exit_reason(rc), "", rc)
+
     def test_a_crash_without_words_is_a_failure(self):
         job = self._job("crash")
         job.wait(30)
