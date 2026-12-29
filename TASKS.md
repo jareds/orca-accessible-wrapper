@@ -266,6 +266,92 @@ when nothing has changed.
 - Stop if the tag does not match `app/version.py`.
 - AccessSlice's tags (`v1.4.1` and older) are in the repository's
   history. They must not start a release.
-- Decide about code signing (`packaging/README.md`). Without it, Windows
-  may warn people who download the installer.
+- The first releases are unsigned, so Windows may warn people who
+  download the installer. Say so on the release page. Task 15 fixes it.
 - Update `README.md`, which says there is no ready-made installer.
+
+## 15. Sign the Windows releases
+
+Use SignPath Foundation (<https://signpath.org>), which signs open-source
+projects for free. Windows then shows "SignPath Foundation" as the
+publisher. Its conditions: <https://signpath.org/terms.html>, read on
+2026-12-29.
+
+Before applying:
+
+- The repository is public, releases are built by GitHub Actions
+  (task 14), and at least one release is out. SignPath signs only what
+  has already been released in the same form.
+- Ask SignPath about two points that could stop it. This is a fork, and
+  they have extra rules for modified versions of other projects. The
+  bundle also holds Microsoft's WebView2 and C++ runtime files, and
+  SignPath allows only open-source parts and system libraries
+  (`THIRD_PARTY_NOTICES.md`).
+- Turn on two-factor sign-in for GitHub and SignPath.
+- Add a "Code signing policy" section to `README.md` and the release
+  page, with the wording SignPath asks for, who approves releases, and
+  the privacy statement.
+- The maintainer applies: it is an agreement in their name.
+
+Then:
+
+- Add signing to the release workflow. Both programs are signed before
+  the installer is built, then the installer and its uninstaller. Keep
+  SignPath's token in GitHub's secrets.
+- Every signing has to be approved by a person. So development builds
+  (task 13) stay unsigned, unless SignPath offers something for them.
+- Check the signatures on Windows, and whether Windows still warns.
+
+If SignPath says no, `packaging/README.md` lists paid services that the
+build already supports.
+
+# Possible enhancements
+
+Ideas, not planned yet.
+
+## Describe a project with many plates in text
+
+For large builds such as HomeRacker, which can need 20 plates or more:
+say in text which plates there are, which model files go on each, and how
+many of each. The program builds the whole project from that, instead of
+the user adding and moving objects one at a time.
+
+One possible form, to type on a page or load from a text file:
+
+    folder: /home/me/stls/homeracker
+
+    plate 1: Connectors
+    12 x connector.stl
+    20 x lockpin.stl
+
+    plate 2: Supports
+    4 x support.stl
+
+What was tried on 2026-12-29 with OrcaSlicer 2.5.4: its command line
+takes such a list as a JSON file (`--load-assemble-list`), with the
+plates, their names, the files and the counts, and arranges each plate.
+
+- 20 plates with 59 pins came out right in one run. The project opened
+  in this program, and one of its plates was sliced.
+- 36 plates worked and 37 were refused, so a bigger build has to be
+  split into several projects.
+- With 400 pins on one plate it stopped, saying only that arranging
+  failed. The program has to say which plate is too full.
+
+Decided: when a plate is too full, the program stops, names the plate
+and says what does not fit. It then offers to put the rest on new plates
+right after it. The later plates get new numbers, and the program lists
+which number each one had and has now. Nothing is moved unless the user
+chooses that.
+
+To work out:
+
+- Check the whole text before building, and report every mistake with
+  its line number: a missing file, a bad count, a plate given twice.
+- Read the finished project back and say what is on each plate, so it
+  can be compared with the text.
+- STEP files, which the command line refuses, and models that need
+  turning first.
+- Save the text, so the project can be changed and built again.
+- A filament for each line, and a saved preset for the project (task 6).
+- Slicing 20 plates and handing over the results, one file or many.
