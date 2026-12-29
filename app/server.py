@@ -1801,7 +1801,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post_infill_answer(self, session, field):
         """Studio's 100%-infill dialog answers, staged the normal way.
 
-        Yes - switch the pattern to rectilinear (stored as zig-zag).
+        Yes - switch the pattern to rectilinear.
         No - reset the density to the print profile's default value.
         Exactly the two actions Bambu Studio's own dialog performs.
         """
@@ -1815,8 +1815,7 @@ class Handler(BaseHTTPRequestHandler):
         if field("answer") == "yes":
             session.stage_setting(session.PATTERN_KEY,
                                   session.SOLID_PATTERN)
-            done = ("Infill pattern switched to rectilinear "
-                    f"({session.SOLID_PATTERN}) - staged.")
+            done = "Infill pattern switched to rectilinear - staged."
         else:
             default = session.default_infill_density()
             session.stage_setting(session.DENSITY_KEY, default)

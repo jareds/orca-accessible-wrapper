@@ -26,6 +26,10 @@ profile or slicer version.
 #   control: "number" | "text" | "checkbox" | "select"
 #   options: list of (value, shown_text) for "select", else None.
 
+# The select options hold every value OrcaSlicer offers for the setting:
+# one that is missing here cannot be chosen anywhere in the program.
+# tests/test_orca_choices.py compares them with OrcaSlicer's own lists.
+
 QUALITY = [
     ("layer_height", "Layer height",
      "How thick each printed layer is. Smaller is finer and slower.",
@@ -38,6 +42,7 @@ QUALITY = [
      None, "select",
      [("nearest", "Nearest - fastest"),
       ("aligned", "Aligned - one straight seam line"),
+      ("aligned_back", "Aligned back - one seam line, kept to the back"),
       ("back", "Back of the model"),
       ("random", "Random - scattered, least visible line")]),
     ("ironing_type", "Ironing",
@@ -105,6 +110,19 @@ QUALITY = [
      "mm", "number", None),
 ]
 
+SURFACE_PATTERNS = [
+    ("monotonic", "Monotonic - smoothest, default"),
+    ("monotonicline", "Monotonic lines"),
+    ("rectilinear", "Rectilinear"),
+    ("alignedrectilinear", "Aligned rectilinear - every layer in the "
+     "same direction"),
+    ("concentric", "Concentric"),
+    ("spiralinset", "Spiral inset - concentric as one continuous line"),
+    ("hilbertcurve", "Hilbert curve - decorative, slow"),
+    ("archimedeanchords", "Archimedean chords - a spiral"),
+    ("octagramspiral", "Octagram spiral - decorative star, slow"),
+]
+
 STRENGTH = [
     ("wall_loops", "Wall count",
      "Number of outline walls around each layer. More walls, more "
@@ -118,7 +136,7 @@ STRENGTH = [
      "strength and weight.", "percent, e.g. 15%", "text", None),
     ("sparse_infill_pattern", "Infill pattern",
      "The shape the inside filling is printed in. For 90-100% density "
-     "use Zig-zag or Concentric - other patterns over-extrude when "
+     "use Rectilinear or Concentric - other patterns over-extrude when "
      "solid.", None, "select",
      [("grid", "Grid - fast, strong, default"),
       ("gyroid", "Gyroid - strong in all directions"),
@@ -126,15 +144,31 @@ STRENGTH = [
       ("triangles", "Triangles"),
       ("tri-hexagon", "Tri-hexagon"),
       ("honeycomb", "Honeycomb - strong, slow"),
+      ("3dhoneycomb", "3D honeycomb - squares and octagons that change "
+       "with height"),
+      ("lateral-honeycomb", "Lateral honeycomb - for light parts such as "
+       "wings"),
+      ("lateral-lattice", "Lateral lattice - flexible, low strength"),
       ("adaptivecubic", "Adaptive cubic - saves material"),
+      ("quartercubic", "Quarter cubic - cubic with extra divisions"),
       ("supportcubic", "Support cubic - fastest, weak"),
       ("crosshatch", "Crosshatch - quiet, good for LIDAR"),
+      ("tpmsd", "TPMS-D - strong in all directions, quicker to slice than "
+       "gyroid"),
+      ("tpmsfk", "TPMS-FK - bone-like, absorbs shocks"),
       ("lightning", "Lightning - minimal, only supports top"),
       ("line", "Lines"),
-      ("rectilinear", "Rectilinear - fine for 100% density too"),
-      ("zig-zag", "Zig-zag - the right choice for 100% density"),
-      ("alignedrectilinear", "Aligned rectilinear"),
-      ("concentric", "Concentric - also fine for 100% density")]),
+      ("rectilinear", "Rectilinear - the right choice for 100% density"),
+      ("alignedrectilinear", "Aligned rectilinear - every layer in the "
+       "same direction"),
+      ("zigzag", "Zig zag - like rectilinear, the same on every layer"),
+      ("crosszag", "Cross zag - zig zag, shifted a little on each layer"),
+      ("lockedzag", "Locked zag - zig zag with a denser skin"),
+      ("concentric", "Concentric - also fine for 100% density"),
+      ("hilbertcurve", "Hilbert curve - decorative, very slow"),
+      ("archimedeanchords", "Archimedean chords - a spiral, low strength"),
+      ("octagramspiral", "Octagram spiral - decorative star, slow, low "
+       "strength")]),
     ("infill_direction", "Infill direction",
      "Angle the infill lines are printed at.", "degrees", "number", None),
     ("infill_wall_overlap", "Infill-wall overlap",
@@ -142,16 +176,10 @@ STRENGTH = [
      "percent, e.g. 15%", "text", None),
     ("top_surface_pattern", "Top surface pattern",
      "Line pattern of the visible top layers.", None, "select",
-     [("monotonic", "Monotonic - smoothest, default"),
-      ("monotonicline", "Monotonic lines"),
-      ("rectilinear", "Rectilinear"),
-      ("concentric", "Concentric")]),
+     SURFACE_PATTERNS),
     ("bottom_surface_pattern", "Bottom surface pattern",
      "Line pattern of the bottom layers.", None, "select",
-     [("monotonic", "Monotonic - smoothest, default"),
-      ("monotonicline", "Monotonic lines"),
-      ("rectilinear", "Rectilinear"),
-      ("concentric", "Concentric")]),
+     SURFACE_PATTERNS),
     ("thick_bridges", "Thick bridges",
      "Prints bridges with thicker lines - more sag resistance, rougher "
      "look.", None, "checkbox", None),
@@ -278,6 +306,8 @@ ADHESION = [
       ("inner_only", "Inside holes only"),
       ("outer_and_inner", "Outside and inside"),
       ("brim_ears", "Ears at corners only"),
+      ("painted", "Painted - only where ears were painted in OrcaSlicer"),
+      ("leading_edge_only", "Leading edge only - for belt printers"),
       ("no_brim", "No brim")]),
     ("brim_width", "Brim width",
      "How wide the brim ring is.", "mm", "number", None),
@@ -331,9 +361,12 @@ OTHERS = [
     ("fuzzy_skin", "Fuzzy skin",
      "Deliberately roughens walls for a textured, fingerprint-hiding "
      "surface.", None, "select",
-     [("none", "Off"),
-      ("external", "Outside walls only"),
-      ("all", "All walls")]),
+     [("disabled_fuzzy", "Off"),
+      ("none", "Painted only - where it was painted in OrcaSlicer"),
+      ("external", "Outside of the model"),
+      ("hole", "Holes only"),
+      ("all", "Outside of the model and holes"),
+      ("allwalls", "All walls, the hidden inner ones too")]),
     ("fuzzy_skin_point_distance", "Fuzzy skin point distance",
      "Distance between the random bumps. Smaller is a denser texture.",
      "mm", "number", None),
@@ -457,6 +490,21 @@ KNOWN_BOOL_KEYS = {
     "flush_into_infill", "flush_into_objects", "flush_into_support",
     "spiral_mode",
 }
+
+
+# Values that other slicers write and OrcaSlicer reads as something else:
+# value -> what it does here. Not offered, only explained where a project
+# holds one.
+FOREIGN_VALUES = {"zig-zag": "OrcaSlicer reads it as Rectilinear"}
+
+
+def option_name(key, value):
+    """The short name of a dropdown value: what stands before the dash."""
+    entry = curated_entry(key)
+    for option, words in (entry and entry[5]) or ():
+        if option == value:
+            return words.partition(" - ")[0]
+    return value
 
 
 def curated_entry(key):
