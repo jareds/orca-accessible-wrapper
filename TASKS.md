@@ -2,31 +2,7 @@
 
 Work still to do, most important first. Delete a task when it is done.
 
-## 1. Merge this branch into `main`
-
-`main` still holds the code from before the fork. All the work since is
-on `orca-accessible-wrapper`.
-
-- Run the full tests, then merge. `main` has no commits that this branch
-  lacks, so there should be nothing to resolve.
-- Push `main` to GitHub, and check that it is the default branch there
-  and shows this program's README.
-- From then on, start each task on a new branch from `main` and bring it
-  in with a pull request.
-
-## 2. Fix the `test:one` and `test:packaged` commands
-
-`mise run test:one` and `mise run test:packaged` fail before running any
-test: `ModuleNotFoundError: No module named 'support'`. Python does not
-look in the `tests` folder for the shared helper, `tests/support.py`.
-`mise run test` is not affected.
-
-- Likely fix: in `mise.toml`, under `[env]`, add `PYTHONPATH = "tests"`.
-  Setting it by hand worked for one test module.
-- Check both commands. Without a built Windows program,
-  `test:packaged` should skip its tests, not fail.
-
-## 3. Test on Windows
+## 1. Test on Windows
 
 Nothing has been tried on Windows since the fork.
 
@@ -42,7 +18,7 @@ Nothing has been tried on Windows since the fork.
 - Fix what turns up, then update the notes in `README.md` and
   `packaging/README.md` that say Windows is untested.
 
-## 4. Run the tests on every pull request
+## 2. Run the tests on every pull request
 
 A GitHub Actions workflow, on every pull request and every push to
 `main`.
@@ -50,7 +26,7 @@ A GitHub Actions workflow, on every pull request and every push to
 - Linux: `mise run bootstrap`, then `mise run test`, with OrcaSlicer, so
   the tests that slice for real run too.
 - Windows: the same tests, then build the program and run
-  `mise run test:packaged` (needs task 2).
+  `mise run test:packaged`.
 - Find out how to get OrcaSlicer and Inno Setup on GitHub's Windows
   machines. `mise run bootstrap` uses winget, which may not work there.
 - Keep the OrcaSlicer download in the cache between runs.
@@ -59,7 +35,7 @@ A GitHub Actions workflow, on every pull request and every push to
   code.
 - Then require the check before a pull request can be merged.
 
-## 5. Upload files from the browser
+## 3. Upload files from the browser
 
 In server mode a file has to be on the server already, and its path has
 to be typed. The Browse button works only on Windows and only in the
@@ -69,7 +45,7 @@ Decided:
 
 - Model files (STL, STEP, OBJ) are uploaded in both modes, with the
   browser's own file button, on the Start page and under "Add a model".
-  It takes several files at once (see also task 6).
+  It takes several files at once (see also task 4).
 - Project files (3MF) are uploaded only in server mode. The upload goes
   into the projects folder, never replaces a project of the same name,
   and the page says that this copy is the one being edited. The windowed
@@ -92,7 +68,7 @@ To do:
 - Update `README.md`, which says there are no Browse buttons in server
   mode and that paths must be typed.
 
-## 6. Saved presets
+## 4. Saved presets
 
 Named sets of settings that the user makes, to use when starting a
 project or on a project that is already open.
@@ -131,7 +107,7 @@ Proposed, not decided yet:
 - To settle: a preset and a project with different numbers of filaments,
   and a clear name, since "preset" already means OrcaSlicer's own.
 
-## 7. Match OrcaSlicer's own settings
+## 5. Match OrcaSlicer's own settings
 
 The friendly names, dropdowns and tabs in `app/settings_catalog.py` were
 modelled on Bambu Studio. Every setting in a project can be found on the
@@ -151,7 +127,7 @@ All settings tab, but in a test project with OrcaSlicer 2.5.4 only about
   internal bookkeeping and can stay there.
 - Add a test that finds missing choices when OrcaSlicer is updated.
 
-## 8. Speeds for single objects
+## 6. Speeds for single objects
 
 One object can have its own infill, walls or flow rate, but not its own
 speeds or accelerations. OrcaSlicer stores those as lists, and
@@ -171,17 +147,17 @@ into the project file for one of two pins, only that pin printed slower.
   nozzle. Only the A1 mini, with one value per list, was tried.
 - Add a test that slices two objects and compares their speeds.
 
-## 9. Show OrcaSlicer's warnings in the slice report
+## 7. Show OrcaSlicer's warnings in the slice report
 
 OrcaSlicer can finish a slice and still warn about it, for example that
 the bed is too warm for the filament in a closed printer. The report
 does not show these warnings.
 
-## 10. A window of its own on Linux
+## 8. A window of its own on Linux
 
 On Linux the program runs only in a browser or as a server.
 
-## 11. Send prints to Bambuddy
+## 9. Send prints to Bambuddy
 
 Send a sliced file to [Bambuddy](https://github.com/maziggy/bambuddy)
 from the slice report, through its API. The download stays, and the
@@ -219,7 +195,7 @@ Proposed, not decided yet:
 - Update `README.md`, which says the program cannot send prints and
   contacts no printer or website.
 
-## 12. Open a sliced file in Bambu Connect
+## 10. Open a sliced file in Bambu Connect
 
 For people with a Bambu Lab printer who do not use Bambuddy.
 
@@ -241,7 +217,7 @@ computer than Bambu Connect, so the button is not shown.
 - On 2026-12-29 Bambu Connect was a beta for Windows and macOS, with
   Linux in development.
 
-## 13. A development build after every merge to `main`
+## 11. A development build after every merge to `main`
 
 Instead of nightly builds: it is always up to date, and nothing is built
 when nothing has changed.
@@ -258,7 +234,7 @@ when nothing has changed.
 - Say on the page that it is a test build and is not signed.
 - Allow starting it by hand.
 
-## 14. Build and publish a release
+## 12. Build and publish a release
 
 - Pushing a version tag, such as `v0.1.0`, runs the tests, builds the
   Windows installer and attaches it to a draft GitHub release with a
@@ -267,10 +243,10 @@ when nothing has changed.
 - AccessSlice's tags (`v1.4.1` and older) are in the repository's
   history. They must not start a release.
 - The first releases are unsigned, so Windows may warn people who
-  download the installer. Say so on the release page. Task 15 fixes it.
+  download the installer. Say so on the release page. Task 13 fixes it.
 - Update `README.md`, which says there is no ready-made installer.
 
-## 15. Sign the Windows releases
+## 13. Sign the Windows releases
 
 Use SignPath Foundation (<https://signpath.org>), which signs open-source
 projects for free. Windows then shows "SignPath Foundation" as the
@@ -280,7 +256,7 @@ publisher. Its conditions: <https://signpath.org/terms.html>, read on
 Before applying:
 
 - The repository is public, releases are built by GitHub Actions
-  (task 14), and at least one release is out. SignPath signs only what
+  (task 12), and at least one release is out. SignPath signs only what
   has already been released in the same form.
 - Ask SignPath about two points that could stop it. This is a fork, and
   they have extra rules for modified versions of other projects. The
@@ -299,7 +275,7 @@ Then:
   the installer is built, then the installer and its uninstaller. Keep
   SignPath's token in GitHub's secrets.
 - Every signing has to be approved by a person. So development builds
-  (task 13) stay unsigned, unless SignPath offers something for them.
+  (task 11) stay unsigned, unless SignPath offers something for them.
 - Check the signatures on Windows, and whether Windows still warns.
 
 If SignPath says no, `packaging/README.md` lists paid services that the
@@ -353,5 +329,5 @@ To work out:
 - STEP files, which the command line refuses, and models that need
   turning first.
 - Save the text, so the project can be changed and built again.
-- A filament for each line, and a saved preset for the project (task 6).
+- A filament for each line, and a saved preset for the project (task 4).
 - Slicing 20 plates and handing over the results, one file or many.
