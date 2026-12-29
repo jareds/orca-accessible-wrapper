@@ -13,10 +13,11 @@ It is a fork of
 Adilovic, developed separately since December 2026. AccessSlice works with
 several slicers and can send prints. This fork does neither.
 
-**This is an early version.** There is no ready-made installer, the window
-and the installer have not been tried on Windows since the fork, and no
-G-code from this fork has been printed yet as far as we know. Check the
-first file for your printer in another program before you print it.
+**This is an early version.** There is no ready-made installer, and the
+window and the installer have not been tried on Windows since the fork.
+G-code from this fork has been printed on one printer so far, a Bambu Lab
+A1 mini, and that worked. For any other printer, check the first file in
+another program before you print it. What is still to do is in `TASKS.md`.
 
 ## Contents
 
