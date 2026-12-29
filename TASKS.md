@@ -20,20 +20,14 @@ Nothing has been tried on Windows since the fork.
 
 ## 2. Run the tests on every pull request
 
-A GitHub Actions workflow, on every pull request and every push to
-`main`.
+The workflow is written: `.github/workflows/tests.yml`. It has not run
+on GitHub yet.
 
-- Linux: `mise run bootstrap`, then `mise run test`, with OrcaSlicer, so
-  the tests that slice for real run too.
-- Windows: the same tests, then build the program and run
-  `mise run test:packaged`.
-- Find out how to get OrcaSlicer and Inno Setup on GitHub's Windows
-  machines. `mise run bootstrap` uses winget, which may not work there.
-- Keep the OrcaSlicer download in the cache between runs.
-- Show how many tests were skipped, so a missing OrcaSlicer is noticed.
-- Read-only permissions and no secrets: a pull request can hold anyone's
-  code.
-- Then require the check before a pull request can be merged.
+- Open a pull request and see both checks, Linux and Windows, pass. The
+  Windows one is the first time the tests and the build run on Windows
+  since the fork, so expect something to turn up.
+- Then require both checks before a pull request can be merged: on
+  GitHub, a branch rule for `main`.
 
 ## 3. Upload files from the browser
 
