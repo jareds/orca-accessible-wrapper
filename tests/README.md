@@ -155,7 +155,8 @@ The checks against the real OrcaSlicer run when it is installed.
 - **Copies, removal, add a model, new plates** (`test_object_ops.py`):
   full-object copies, structure and verification, numbering, removal with
   cleanup and the last-object guard, a new plate with a reliable
-  grid, objects following their plate when the grid grows, the spill
+  grid, objects following their plate when the grid grows, no overlap
+  between things staged one after the other, the spill
   onto new plates, the honest arrange message, add-model through the
   fake engines with staging cleanup, and the Placement routes.
 - **The tour** (`test_tour.py`): on every page and after the first

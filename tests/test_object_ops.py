@@ -300,6 +300,76 @@ class BambuObjectOps(unittest.TestCase):
         self.assertTrue(_no_overlap(self.s))
         self.assertEqual(engine.verify(self.path, list(self.s.entries)), [])
 
+    def _stage_second_model(self, name="second-model.stl"):
+        """Add a model through a stand-in for the slicer's importer."""
+        def build(_model, _exe):
+            source = self.s._staging_dir() / f"{len(self.s.pending)}.3mf"
+            shutil.copy2(support.TEST_PROJECT, source)
+            return source
+        model = self.sandbox / name
+        model.write_bytes(b"solid fake")
+        self.s._build_import_source = build
+        self.addCleanup(self.s.__dict__.pop, "_build_import_source", None)
+        return self.s.stage_add_model(str(model), "fake.exe")
+
+    def _save_and_count(self, count):
+        self.s.save()
+        self.assertEqual(len(self.s.objects()), count)
+        self.assertTrue(_no_overlap(self.s))
+        self.assertTrue(self.s.plate_grid()["reliable"])
+
+    def test_models_added_one_after_the_other_do_not_overlap(self):
+        """The second one was laid out as if the first, not saved yet,
+        was not there (found 2026-12-29)."""
+        for _ in range(3):
+            self._stage_second_model()
+        self._save_and_count(4)
+
+    def test_copies_and_an_added_model_do_not_overlap(self):
+        for steps in ("copy add", "add copy"):
+            with self.subTest(steps=steps):
+                shutil.copy2(support.TEST_PROJECT, self.path)
+                self.s = ProjectSession(self.path)
+                for step in steps.split():
+                    if step == "copy":
+                        self.s.stage_copy("2", 2)
+                    else:
+                        self._stage_second_model()
+                self._save_and_count(4)
+
+    def test_copies_of_two_objects_do_not_overlap(self):
+        self.s.stage_copy("2", 1)
+        self.s.save()
+        for o in self.s.objects():
+            self.s.stage_copy(o["id"], 1)
+        self._save_and_count(4)
+
+    def test_arranging_keeps_clear_of_what_is_staged(self):
+        for arrange in ("stage_arrange", "stage_arrange_spill"):
+            with self.subTest(arrange=arrange):
+                shutil.copy2(support.TEST_PROJECT, self.path)
+                self.s = ProjectSession(self.path)
+                self._stage_second_model()
+                self.s.stage_rotate("2", "45")
+                getattr(self.s, arrange)()
+                self._save_and_count(2)
+
+    def test_what_is_staged_can_move_on_to_a_new_plate(self):
+        self.s.stage_scale("2", "300")
+        self.s.save()
+        self._stage_second_model()
+        for o in self.s.objects():
+            self.s.stage_copy(o["id"], 3)
+        copies = self.s.pending[-1]
+        self._stage_second_model()
+        on_new = {k for k, _x, _y in copies["placements"]
+                  if isinstance(k, tuple)}
+        self.assertIn(f"({len(on_new)} on new plates)", copies["new"])
+        self.s.save()
+        self.assertEqual(len(self.s.objects()), 6)
+        self.assertGreater(len(self.s.plates()), 1)
+        self.assertTrue(_no_overlap(self.s))
+
     def test_add_model_refuses_a_file_the_engine_cannot_add(self):
         """OrcaSlicer takes one 3MF only, and that is the project."""
         project = self.sandbox / "other.3mf"
