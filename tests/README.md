@@ -17,8 +17,8 @@ The checks against the real OrcaSlicer run when it is installed.
   and missing entries.
 - **The session** (`test_project_session.py`): opening and reading the
   committed H2C test project, staging of settings / moves / extruders /
-  filament maps / presets, the 100%-infill and mm-or-% Studio-parity
-  questions, and the full save pipeline - backup beside the file,
+  filament maps / presets, the mm-or-% Studio-parity question,
+  and the full save pipeline - backup beside the file,
   verification, restore-on-failure, and the
   `different_settings_to_system` slot bookkeeping that Bambu Studio
   silently discards edits without.
@@ -136,7 +136,7 @@ The checks against the real OrcaSlicer run when it is installed.
   controls and the canvas hidden, a chosen layer without JavaScript,
   the report's link, a plain G-code file, an unreadable file).
 - **The whole app over HTTP** (`test_server_http.py`): every editor
-  page renders with its jump heading, staging and both question flows
+  page renders with its jump heading, staging and the question flow
   work end to end, save returns to the right page and the file on disk
   proves it, static file path traversal is blocked, and closed-session
   routes redirect home.

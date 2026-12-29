@@ -455,14 +455,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_unit_question(
                 session, key, return_to, msg=msg))
 
-        if len(parts) == 2 and parts[1] == "infill-question":
-            return_to = self._query().get(
-                "return_to", ["/project/strength"])[0]
-            if not return_to.startswith("/project/"):
-                return_to = "/project/strength"
-            return self._send_html(webui.render_infill_question(
-                session, return_to, msg=msg))
-
         if len(parts) == 3 and parts[1] == "object":
             objectid = parts[2]
             if objectid not in {o["id"] for o in session.objects()}:
@@ -695,9 +687,6 @@ class Handler(BaseHTTPRequestHandler):
         # Review tab's Discard uses it to send the user back there.
         session.stage_source = self._stage_source(
             parts, field, settings_catalog.TABS)
-
-        if parts[1] == "infill-answer":
-            return self._post_infill_answer(session, field)
 
         if parts[1] == "unit-answer":
             return self._post_unit_answer(session, field)
@@ -1127,32 +1116,17 @@ class Handler(BaseHTTPRequestHandler):
                                      note=note)
 
     def _staged_redirect(self, session, target, staged, note=""):
-        """After staging: normal redirect, or Studio's infill question.
-
-        Studio pops its 100%-density dialog the moment the bad
-        combination appears; Orca-Accessible-Wrapper does the same by landing on
-        the question page instead of back on the tab. Answering (or
-        fixing the values by hand) clears it.
-        """
+        """After staging: normal redirect, or the millimetres-or-percent
+        question the moment a value needs it. Answering it (or fixing the
+        value by hand) clears it."""
         msg = self._staged_msg(staged, session)
-        if note:
-            msg += " " + note
-        # A question page states its question itself, so its status
-        # line carries only the count - the same words twice, once
-        # in the live region and once as the heading, were what Edis
-        # heard as "the buttons read the warning" (2026-09-21).
-        short = self._staged_msg(staged, session, advice=False)
         unit = session.unit_conflict() if staged else None
         if unit:
             return self._redirect(
                 "/project/unit-question?key="
                 + urllib.parse.quote(unit["key"]) + "&return_to="
-                + urllib.parse.quote(target), msg=short)
-        if staged and session.infill_conflict():
-            return self._redirect(
-                "/project/infill-question?return_to="
-                + urllib.parse.quote(target), msg=short)
-        return self._redirect(target, msg=msg)
+                + urllib.parse.quote(target), msg=msg)
+        return self._redirect(target, msg=msg + (" " + note if note else ""))
 
     def _preset_view(self, session, config):
         """Options for the presets tab: everything OrcaSlicer offers for
@@ -1522,7 +1496,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect(target, msg=f"Problem: {e}")
             return self._redirect(target, msg=(
                 f"Plate {plate}: {title} taken away. "
-                + self._staged_msg(1, session, advice=False)
+                + self._staged_msg(1, session)
                 if session.pending else
                 f"Plate {plate}: {title} taken away; nothing is waiting."))
         what = field("what", "pause")
@@ -1544,7 +1518,7 @@ class Handler(BaseHTTPRequestHandler):
                                   msg=f"Problem: {e}")
         return self._redirect(target, msg=(
             f"Added on plate {plate}, not saved yet. " + " ".join(lines)
-            + " " + self._staged_msg(1, session, advice=False)))
+            + " " + self._staged_msg(1, session)))
 
     @staticmethod
     def _post_axis_sizes(session, o, field):
@@ -1798,33 +1772,6 @@ class Handler(BaseHTTPRequestHandler):
                         staged += 1
         return self._staged_redirect(session, target, staged)
 
-    def _post_infill_answer(self, session, field):
-        """Studio's 100%-infill dialog answers, staged the normal way.
-
-        Yes - switch the pattern to rectilinear.
-        No - reset the density to the print profile's default value.
-        Exactly the two actions Bambu Studio's own dialog performs.
-        """
-        return_to = field("return_to", "/project/strength")
-        if not return_to.startswith("/project/"):
-            return_to = "/project/strength"
-        conflict = session.infill_conflict()
-        if not conflict:
-            return self._redirect(return_to, msg=(
-                "The infill combination is fine now - nothing changed."))
-        if field("answer") == "yes":
-            session.stage_setting(session.PATTERN_KEY,
-                                  session.SOLID_PATTERN)
-            done = "Infill pattern switched to rectilinear - staged."
-        else:
-            default = session.default_infill_density()
-            session.stage_setting(session.DENSITY_KEY, default)
-            done = f"Infill density reset to {default} - staged."
-        total = len(session.pending)
-        return self._redirect(return_to, msg=(
-            f"{done} {total} change(s) waiting - review and save when "
-            "ready."))
-
     def _post_unit_answer(self, session, field):
         """Studio's mm-or-% dialog answers.
 
@@ -1877,7 +1824,7 @@ class Handler(BaseHTTPRequestHandler):
         the Review tab's Discard can land back on that page instead of
         leaving the user stranded on Review (Edis, 2026-08-31).
         """
-        if parts[1] in ("infill-answer", "unit-answer"):
+        if parts[1] == "unit-answer":
             rt = field("return_to")
             return rt if rt.startswith("/project/") else None
         if parts[1] in ("setting", "object") and len(parts) == 3:
@@ -2124,15 +2071,13 @@ class Handler(BaseHTTPRequestHandler):
         return self._redirect("/project/slicing")
 
     @staticmethod
-    def _staged_msg(staged, session, advice=True):
+    def _staged_msg(staged, session):
         total = len(session.pending)
         if staged == 0:
             return ("Nothing changed on this tab. "
                     + (f"{total} change(s) still staged." if total else ""))
-        advice = " ".join(session.advice()) if advice else ""
         return (f"{staged} change(s) staged. {total} in total waiting - "
-                "review and save when ready." + (f" {advice}" if advice
-                                                 else ""))
+                "review and save when ready.")
 
     # -------------------------------------------------------- helpers
 

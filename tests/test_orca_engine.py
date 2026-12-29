@@ -11,12 +11,16 @@ that changes the command line is caught by a test, not a user.
 """
 
 import shutil
+import struct
 import sys
 import time
 import unittest
+import zipfile
 
 import support
+import newjob
 import orca_engine
+from slicer_project import ProjectSession
 
 
 def patched_command(script, behaviour):
@@ -223,6 +227,43 @@ class RealEngineIntegrationTests(unittest.TestCase):
         self.assertGreater(r["total_time_s"], 1000)
         out = job.output_file()
         self.assertTrue(out and out.stat().st_size > 100000)
+
+    def test_solid_infill_is_the_same_with_every_pattern(self):
+        """At 100% OrcaSlicer fills everything solid and does not use the
+        infill pattern, so no pattern is wrong there (all 26 of 2.5.4
+        compared on 2026-12-29)."""
+        sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
+        exe = support.real_orca_exe()
+        model = sandbox / "block.stl"
+        corner = [(x, y, z) for x in (0, 20) for y in (0, 20) for z in (0, 3)]
+        faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6),
+                 (0, 2, 6, 4), (1, 5, 7, 3)]
+        triangles = [t for a, b, c, d in faces for t in ((a, b, c), (a, c, d))]
+        model.write_bytes(bytes(80) + struct.pack("<I", 12) + b"".join(
+            struct.pack("<12fH", 0, 0, 0, *corner[a], *corner[b], *corner[c],
+                        0) for a, b, c in triangles))
+        project = sandbox / "block.3mf"
+        newjob.create_from_presets(exe, "Bambu Lab A1 mini 0.4 nozzle",
+                                   [model], project)
+        moves = {}
+        for density in ("100%", "50%"):
+            for pattern in ("grid", "gyroid"):
+                session = ProjectSession(project)
+                session.stage_setting("sparse_infill_density", density)
+                session.stage_setting("sparse_infill_pattern", pattern)
+                session.save()
+                job = orca_engine.SliceJob(exe, project)
+                job.wait(600)
+                self.assertEqual(job.status, "done", msg=str(job.report))
+                with zipfile.ZipFile(job.output_file()) as z:
+                    gcode = z.read("Metadata/plate_1.gcode").decode("utf-8")
+                moves[density, pattern] = [
+                    line.partition(";")[0] for line in gcode.splitlines()
+                    if line.startswith(("G0 ", "G1 ", "G2 ", "G3 "))]
+        self.assertGreater(len(moves["100%", "grid"]), 100)
+        self.assertTrue(moves["100%", "grid"] == moves["100%", "gyroid"])
+        self.assertFalse(moves["50%", "grid"] == moves["50%", "gyroid"])
 
     def test_a_project_of_a_newer_bambu_studio_is_refused_in_words(self):
         sandbox = support.make_sandbox()

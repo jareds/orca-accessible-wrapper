@@ -668,36 +668,15 @@ class EndToEndTests(unittest.TestCase):
         session.pending = [c for c in session.pending
                            if c["kind"] != "filament_map"]
 
-    def test_30_infill_question_flow(self):
+    def test_30_solid_infill_asks_nothing(self):
+        """OrcaSlicer prints 100% infill solid with any pattern (see
+        test_orca_engine.py), so there is nothing to ask."""
         status, headers, _body = post("/project/strength",
-                                      sparse_infill_density="100%")
+                                      sparse_infill_density="100%",
+                                      sparse_infill_pattern="grid")
         self.assertEqual(status, 303)
-        location = location_of(headers)
-        self.assertTrue(location.startswith("/project/infill-question"),
-                        f"expected the infill question, got {location}")
-        # The status line on a question page carries the count only -
-        # the question is the page (Edis, 2026-09-21: the warning was
-        # heard "on both buttons").
-        self.assertIn("1 change(s) staged", location)
-        self.assertNotIn("support", location)
-        status, _headers, body = get("/project/infill-question"
-                                     "?return_to=/project/strength")
-        self.assertEqual(status, 200)
-        self.assertIn("doesn't support 100% density", body)
-        # Yes is the page's own first control (autofocus), so app.js
-        # leaves focus there and does not re-announce over it.
-        self.assertIn('value="yes" autofocus', body)
-        status, headers, _body = post("/project/infill-answer",
-                                      answer="yes",
-                                      return_to="/project/strength")
-        self.assertEqual(status, 303)
-        session = server.state["session"]
-        staged = {c["key"]: c["new"] for c in session.pending
-                  if c["kind"] == "setting"}
-        self.assertEqual(staged.get("sparse_infill_pattern"),
-                         "rectilinear")
-        # Answered: the conflict is gone.
-        self.assertIsNone(session.infill_conflict())
+        self.assertTrue(location_of(headers).startswith("/project/strength"))
+        self.assertIn("1 change(s) staged", location_of(headers))
 
     def test_31_unit_question_flow(self):
         status, headers, _body = post("/project/quality",

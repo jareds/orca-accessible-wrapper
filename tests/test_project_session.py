@@ -160,30 +160,7 @@ class StagingTests(SessionCase):
 
 
 class StudioDialogTests(SessionCase):
-    """The 100%-infill and mm-or-% questions, exactly as Studio asks."""
-
-    def test_infill_conflict_appears_and_clears(self):
-        s = self.session()
-        self.assertIsNone(s.infill_conflict())      # 15% grid is fine
-        s.stage_setting("sparse_infill_density", "100%")
-        conflict = s.infill_conflict()
-        self.assertIsNotNone(conflict)
-        self.assertEqual(conflict["pattern"], "grid")
-        self.assertTrue(s.advice())
-        s.stage_setting("sparse_infill_pattern", "zig-zag")
-        self.assertIsNone(s.infill_conflict())
-        self.assertEqual(s.advice(), [])
-
-    def test_infill_conflict_threshold_is_exactly_100(self):
-        s = self.session()
-        s.stage_setting("sparse_infill_density", "99%")
-        self.assertIsNone(s.infill_conflict())
-
-    def test_default_infill_density_comes_from_the_profile(self):
-        s = self.session()
-        # The fake library's Test Strength profile carries 25%.
-        s.stage_preset("process", "Test Strength @BBL H2C")
-        self.assertEqual(s.default_infill_density(), "25%")
+    """The mm-or-% question, exactly as Studio asks."""
 
     def test_unit_conflict_and_answer(self):
         s = self.session()
