@@ -26,8 +26,13 @@ to open. Options go after the task name, for example
 `mise run serve --port 9000`. `python app/orca_accessible_wrapper.py --server`
 without `--host` listens on the machine itself only.
 
-- Files stay on the machine running Orca-Accessible-Wrapper: type paths as they
-  are there. There are no Browse buttons in this mode.
+- Models and projects can be uploaded from the browser. Typed paths are
+  paths on the machine running Orca-Accessible-Wrapper, and there are no
+  Browse buttons for them in this mode.
+- An upload may be up to 2 GB and always leaves 500 MB free on the disk
+  with the projects folder. While it is being used it is in
+  `uploads-in-progress` there. What a crash leaves in that folder is
+  deleted at the next start or upload once it is a day old.
 - There is no password and no encryption. Anyone who can reach the port
   can use every page, including the setting for which program runs as
   the slicer. Use it only on a network you trust.

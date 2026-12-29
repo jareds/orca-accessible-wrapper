@@ -13,14 +13,16 @@ Routes:
   GET/POST /printers        your printers, and every printer OrcaSlicer
                             supports to choose from
   GET  /start               the new-job page: printer and model file
-  POST /new-job             start building a project from a model file
-                            (no GUI) in the background
+  POST /new-job             start building a project from model files,
+                            uploaded or by path (no GUI), in the background
   GET  /building            the build's progress page (JS polls
                             /api/build); opens the project when built
   GET  /api/build           build job status as JSON
   POST /building/cancel     stop the running build
   GET  /files               open-a-project page
   POST /open                open a given project path
+  POST /upload-project      server mode: store an uploaded project in the
+                            projects folder and open it
   GET/POST /project/<tab>   the editor: quality strength support adhesion
                             filaments placement all review
   GET/POST /project/setting/<key>   one setting's edit page
@@ -63,6 +65,7 @@ import preview
 import settings_catalog
 import slicer_project
 import toolpath
+import uploads
 import viewport
 import webui
 from errors import ProjectError
@@ -72,6 +75,18 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 # The names this server answers to; anything else in a Host header
 # is a request that was not meant for Orca-Accessible-Wrapper's own window.
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+# The forms that take files: where the page with the form is, the files
+# accepted there and how many at once.
+UPLOAD_FORMS = {
+    "new-job": ("/start", newjob.MODEL_SUFFIXES, uploads.MAX_FILES),
+    "project/placement": ("/project/placement", newjob.MODEL_SUFFIXES,
+                          uploads.MAX_FILES),
+    "upload-project": ("/files", {".3mf"}, 1),
+}
+
+# A form without files is read into memory, so it cannot be endless.
+MAX_FORM_BYTES = 16 * 1024 * 1024
 
 # One user, one machine, one open project: module-level state is right.
 state = {
@@ -91,6 +106,9 @@ def match_names(names, query):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Orca-Accessible-Wrapper"
+
+    # The files that came with this request, while it is handled.
+    _upload = None
 
     # Silence per-request console noise; errors still surface normally.
     def log_message(self, fmt, *args):
@@ -126,6 +144,11 @@ class Handler(BaseHTTPRequestHandler):
         if msg:
             sep = "&" if "?" in location else "?"
             location = location + sep + "msg=" + urllib.parse.quote(msg)
+        if self.headers.get("X-Upload-Script"):
+            # app.js sent the files and goes to the page itself. Following
+            # a redirect would load the page twice, and a finished build
+            # shows its result only once.
+            return self._send_json({"next": location})
         self.send_response(303)
         self.send_header("Location", location)
         self.send_header("Content-Length", "0")
@@ -133,7 +156,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _form(self):
         """Parse a POST body into {name: [values...]}."""
+        if self._upload is not None:
+            return self._upload.fields
         length = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= length <= MAX_FORM_BYTES:
+            raise ProjectError("The form was too long to be read.")
         body = self.rfile.read(length).decode("utf-8")
         return urllib.parse.parse_qs(body, keep_blank_values=True)
 
@@ -322,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["start"]:
             return self._send_html(webui.render_start(
                 config.get("printers", []), config.get("last_printer", ""),
-                msg=self._msg()))
+                msg=self._msg(), server=self._server_names() is not None))
 
         if parts in (["api", "toolpath"], ["api", "toolpath-facts"]):
             # The sliced preview's data (Phase V): the binary segment
@@ -397,7 +424,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["files"]:
             return self._send_html(webui.render_files(
                 config.get("projects_dir", ""),
-                self._folder_entries(config), msg=self._msg()))
+                self._folder_entries(config),
+                server=self._server_names() is not None, msg=self._msg()))
 
         if parts == ["diagnostics"]:
             return self._send_html(webui.render_diagnostics(
@@ -466,7 +494,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_presets_tab(
                 session, self._preset_view(session, config), msg=msg))
         if tab == "placement":
-            return self._send_html(webui.render_placement_tab(session, msg=msg))
+            return self._send_html(webui.render_placement_tab(
+                session, msg=msg,
+                server=self._server_names() is not None))
         if tab == "layers":
             return self._get_layers(session, msg)
         if tab == "all":
@@ -521,8 +551,16 @@ class Handler(BaseHTTPRequestHandler):
             # the lock every other action needs.
             if self._path_parts() == ["browse"]:
                 return self._post_browse()
+            # Receiving files can take minutes, so that is done before
+            # the lock too.
+            if uploads.is_upload(self.headers.get("Content-Type")):
+                if not self._receive_upload():
+                    return
             with state["lock"]:
                 self._route_post()
+        except uploads.UploadBroken as e:
+            diagnostics.log(f"An upload was cancelled or lost ({e}); "
+                            "nothing of it was kept")
         except ConnectionError:
             pass  # browser dropped the connection; see do_GET
         except ProjectError as e:
@@ -535,6 +573,54 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         except Exception as e:
             self._send_unexpected_error_page(e, "carrying out that action")
+        finally:
+            if self._upload is not None:
+                self._upload.discard()
+
+    def _receive_upload(self):
+        """Read a form with files into self._upload. False when it was
+        refused, which has been answered then."""
+        form = "/".join(self._path_parts())
+        page, suffixes, max_files = UPLOAD_FORMS.get(form, ("/", (), 0))
+        projects_dir = config_store.load().get("projects_dir")
+        refusal = ""
+        if form not in UPLOAD_FORMS or (form == "upload-project"
+                                        and self._server_names() is None):
+            refusal = "This page takes no files."
+        elif not projects_dir:
+            page, refusal = "/setup", "Finish the setup first."
+        elif form == "project/placement" and state["session"] is None:
+            page, refusal = "/", ("No project is open. Start a print job or "
+                                  "open a project file first.")
+        elif form == "new-job" and self._build_running():
+            page, refusal = "/building", self._build_running()
+        self._upload = uploads.Upload()
+        self.connection.settimeout(uploads.STALL_SECONDS)
+        try:
+            self._upload.receive(self.rfile, self.headers, projects_dir,
+                                 suffixes, max_files, refusal)
+        except ProjectError as e:
+            diagnostics.log(f"Upload refused: {e}")
+            self._redirect(page, msg=f"Problem: {e}")
+            return False
+        finally:
+            self.connection.settimeout(None)
+        if self._upload.files:
+            diagnostics.log("Uploaded: " + ", ".join(
+                f.name for f in self._upload.files))
+        return True
+
+    @staticmethod
+    def _build_running():
+        """Why no other build can start now, or ""."""
+        job = state["build_job"]
+        if job and job.status == "running":
+            return (f"{job.model_name} is still being built - one build at "
+                    "a time.")
+        return ""
+
+    def _uploaded_files(self):
+        return self._upload.files if self._upload is not None else []
 
     def _post_browse(self):
         """The Browse buttons (app.js): show Windows' Open dialog and
@@ -576,6 +662,9 @@ class Handler(BaseHTTPRequestHandler):
                 "navigation brings the tour back any time."))
         if parts == ["open"]:
             return self._open_project(field("path"), config)
+
+        if parts == ["upload-project"]:
+            return self._post_upload_project(config)
 
         if parts == ["new-job"]:
             return self._post_new_job(config, field)
@@ -865,26 +954,57 @@ class Handler(BaseHTTPRequestHandler):
                 + " ".join(session.summary())
                 + (f" {notes}" if notes else ""))
 
+    def _post_upload_project(self, config):
+        """Server mode: keep an uploaded project in the projects folder,
+        under a name of its own, and open it."""
+        if self._server_names() is None or not self._uploaded_files():
+            return self._redirect("/files", msg=(
+                "Choose a project file to upload first."))
+        sent = self._uploaded_files()[0].name
+        job = state["build_job"]
+        taken = ([job.target] if job and job.status == "running" else [])
+        target = self._upload.move_project(config["projects_dir"], taken)
+        renamed = (f" It is called {target.name} there, because there "
+                   f"already was a project named {sent}."
+                   if target.name != sent else "")
+        before = state["session"]
+        try:
+            return self._open_project(str(target), config, note=(
+                f"Uploaded {sent} to the projects folder on the server."
+                f"{renamed} You are editing that copy; the file on your "
+                "own computer stays as it is."))
+        except Exception as e:
+            # Not a project this program can open: do not keep it.
+            if state["session"] is before:
+                target.unlink(missing_ok=True)
+            if not isinstance(e, ProjectError):
+                raise
+            return self._redirect("/files", msg=(
+                f"Problem: {e} The uploaded file was not kept."))
+
     def _post_new_job(self, config, field):
-        """Create a project from a model file (see newjob.py): on the
+        """Create a project from model files (see newjob.py): on the
         settings of the newest project saved for the chosen printer,
         or on OrcaSlicer's own presets for it when there is none."""
         printer = field("printer")
+        models = list(self._uploaded_files())
         model = field("model_path").strip().strip('"')
-        if not model:
+        if not model and not models:
             return self._redirect("/start", msg=(
-                "Type the full path of the model file first."))
-        model_path = Path(model)
-        if not model_path.is_file():
-            return self._redirect("/start", msg=(
-                f"No file was found at {model}. Check the path - it "
-                "must include the folder and the file name."))
-        if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
-            return self._redirect("/start", msg=(
-                f"{model_path.name} is not a model file Orca-Accessible-Wrapper "
-                "can start from. It takes STL, STEP and OBJ files. "
-                "A 3MF project opens directly from the Open a "
-                "project page instead."))
+                "Choose a model file first, or type its full path."))
+        if model:
+            model_path = Path(model)
+            if not model_path.is_file():
+                return self._redirect("/start", msg=(
+                    f"No file was found at {model}. Check the path - it "
+                    "must include the folder and the file name."))
+            if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
+                return self._redirect("/start", msg=(
+                    f"{model_path.name} is not a model file "
+                    "Orca-Accessible-Wrapper can start from. It takes STL, "
+                    "STEP and OBJ files. A 3MF project opens directly from "
+                    "the Open a project page instead."))
+            models.append(model_path)
         if not printer:
             return self._redirect("/start", msg=(
                 "Choose which printer this job is for first."))
@@ -903,28 +1023,39 @@ class Handler(BaseHTTPRequestHandler):
         candidates += [Path(p) for p in config.get("recent", [])]
         donor = newjob.find_donor(candidates, printer)
 
-        running = state["build_job"]
-        if running and running.status == "running":
-            return self._redirect("/building", msg=(
-                f"{running.model_name} is still being built - one "
-                "build at a time."))
-        target = newjob.unique_target(projects_dir, model_path)
+        if self._build_running():
+            return self._redirect("/building", msg=self._build_running())
+        target = newjob.unique_target(projects_dir, models[0])
+        more = len(models) - 1
+        name = models[0].name + (
+            f" and {more} more file{'s' if more > 1 else ''}" if more else "")
         if donor is None:
             source = "OrcaSlicer's own presets"
 
-            def build():
-                return newjob.create_from_presets(exe, printer, [model_path],
+            def create():
+                return newjob.create_from_presets(exe, printer, models,
                                                   target)
         else:
             source = donor.name
 
-            def build():
-                return newjob.create_project(exe, donor, [model_path], target)
-        diagnostics.log(f"New job from {model_path.name} started for "
+            def create():
+                return newjob.create_project(exe, donor, models, target)
+
+        upload = self._upload
+
+        def build():
+            try:
+                return create()
+            finally:
+                if upload is not None:
+                    upload.discard()
+
+        diagnostics.log(f"New job from {name} started for "
                         f"{printer} (settings from {source})")
         config["last_printer"] = printer
         config_store.save(config)
-        job = build_job.BuildJob(build, target, model_path.name)
+        job = build_job.BuildJob(build, target, name)
+        self._upload = None     # the build deletes the files when it ends
         job.source = source
         state["build_job"] = job
         return self._redirect("/building")
@@ -1496,12 +1627,14 @@ class Handler(BaseHTTPRequestHandler):
             elif field("add_model"):
                 pid = field("add_model")
                 path = field(f"addmodel__{pid}", "")
-                if not path.strip():
-                    raise ProjectError("Type the model file's full path "
-                                       "first.")
+                models = self._uploaded_files() + (
+                    [path] if path.strip() else [])
+                if not models:
+                    raise ProjectError("Choose a model file first, or type "
+                                       "its full path.")
                 config = config_store.load()
                 added, notes = session.stage_add_model(
-                    path, config.get("slicer_exe"),
+                    models, config.get("slicer_exe"),
                     None if pid == "all" else pid)
                 msg = ("Staged: " + ", ".join(added) + " will be added "
                        "and laid out with the rest of the plate when "
@@ -2079,6 +2212,7 @@ def make_server(port, host="127.0.0.1", names=None):
     """
     httpd = AppServer((host, port), Handler)
     httpd.names = names
+    uploads.clear_leftovers(config_store.load().get("projects_dir"))
     return httpd
 
 

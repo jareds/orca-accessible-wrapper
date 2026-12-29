@@ -120,9 +120,11 @@ on any computer in your network. An installed copy has
 **There is no password and no encryption.** Anyone who can reach the
 address can use every page, so do this only on a network you trust.
 
-Model files and projects stay on the computer that runs the server. You
-type paths as they are there, and there are no Browse buttons. The G-code
-downloads to the computer you are browsing from. Ports, host names and
+You can upload model files and projects from the computer you are
+browsing from, and the G-code downloads to it. An uploaded project is
+copied into the projects folder on the server, and that copy is the one
+you edit. Files that are on the server already can be opened by typing
+their path there. One upload can be up to 2 GB. Ports, host names and
 firewalls are covered in
 [docs/linux-development.md](docs/linux-development.md).
 
@@ -142,9 +144,9 @@ be changed later under **Settings** and **Printers**.
 
 ## A print job, step by step
 
-1. **Start a new print job** on the Home page. Choose the printer and give
-   the full path of an STL, STEP or OBJ file. In the window on Windows,
-   **Browse for the model file** opens the ordinary Open dialog.
+1. **Start a new print job** on the Home page. Choose the printer, then
+   one or more STL, STEP or OBJ files with the file button, or type the
+   full path of one. Several files go into one project.
    Orca-Accessible-Wrapper builds the project and opens it. If you already have
    a project for that printer, the newest one's settings are used;
    otherwise OrcaSlicer's own. A large model can take a while, and the
@@ -290,6 +292,7 @@ signing and what to check by hand.
     entry point: its own window, the server stopped when it closes.
   - `server.py` - the local web server and routing.
   - `servermode.py` - running as a server without a window.
+  - `uploads.py` - files sent by the browser's file button.
   - `webui.py` - every screen as accessible server-rendered HTML.
   - `slicer_project.py` - the open project, staged changes, safe
     saving.

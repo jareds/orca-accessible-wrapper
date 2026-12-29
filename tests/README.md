@@ -146,6 +146,12 @@ The checks against the real OrcaSlicer run when it is installed.
   refused (DNS rebinding), a POST with another site's Origin,
   Referer or Sec-Fetch-Site is refused with nothing changed and the
   attempt logged, and the headers the app's own page sends pass.
+- **Uploads** (`test_uploads.py`): a form with files read without
+  holding them in memory, safe file names, the limits on type, size, number
+  and disk space, nothing left after a refused, failed or cancelled
+  upload, an uploaded project never replacing another, several models in
+  one project, and other pages answering meanwhile. The script that shows
+  the progress is not run by the tests.
 - **The app window** (`test_appwindow.py`): the launcher the packaged
   program runs - the server answers only while the window is open
   and stops the moment it closes, a busy preferred port is skipped,

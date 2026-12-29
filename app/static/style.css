@@ -345,6 +345,20 @@ input[type="text"], input[type="search"], input[type="number"], select, textarea
 }
 input[type="text"]:hover, select:hover { border-color: var(--accent); }
 
+input[type="file"] {
+  display: block;
+  font: inherit;
+  color: var(--text);
+  margin: var(--space-1) 0 var(--space-3);
+  max-width: 100%;
+  min-height: 2.75rem;
+}
+input[type="file"]::file-selector-button {
+  font: inherit;
+  min-height: 2.75rem;
+  margin-right: 0.7rem;
+}
+
 input[type="checkbox"], input[type="radio"] {
   width: 1.4rem;
   height: 1.4rem;
