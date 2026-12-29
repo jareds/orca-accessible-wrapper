@@ -62,6 +62,10 @@ run = "python app/orca_accessible_wrapper.py"
 description = "Run as a server other machines on your network can open (no password)"
 run = "python app/orca_accessible_wrapper.py --server --host 0.0.0.0"
 
+[tasks."serve:local"]
+description = "Run as a server only this machine can open, e.g. through an SSH tunnel"
+run = "python app/orca_accessible_wrapper.py --server --host 127.0.0.1"
+
 [tasks.window]
 description = "Run Orca-Accessible-Wrapper in its own window, like the installed program"
 run = "python app/orca_accessible_wrapper_window.py"

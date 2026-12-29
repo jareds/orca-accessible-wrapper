@@ -249,6 +249,8 @@ cascadio reads STEP files.
 - `mise run dev` - in a browser tab, with a console.
 - `mise run window` - in its own window (Windows).
 - `mise run serve` - as a server for your network.
+- `mise run serve:local` - as a server only this computer can open, for
+  example through an SSH tunnel.
 - `mise run test` - the full test suite.
 - `mise run test:one tests.test_engine` - chosen tests.
 - `mise run build` - the Windows program and its installer.
