@@ -45,6 +45,9 @@ What the tests cannot see. Nobody has done this for this fork yet:
   a screen reader.
 - Go through setup: OrcaSlicer is found by itself, each Browse button
   opens a dialog, and focus returns to the field.
+- On the Start page and under Placement, the file button opens a dialog
+  that takes several files, and the screen reader says which were chosen
+  and how the upload went.
 - Add a printer, build a project from an STL and from a STEP file, and
   slice it. No black console window may appear.
 - Press Download the G-code in the window: Windows asks where to save it,

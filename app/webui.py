@@ -27,6 +27,7 @@ import orca_program
 from version import VERSION
 import step_mesh
 import toolpath
+import uploads
 import viewport
 # The editor's tab list: (url part, shown name).
 EDITOR_TABS = [
@@ -120,6 +121,23 @@ def browse_button(field_id, kind, what):
             f'data-browse-for="{esc(field_id)}" '
             f'data-browse-kind="{esc(kind)}">Browse for {esc(what)}'
             '</button>')
+
+
+def _file_field(field_id, label, accept, multiple=True, form=""):
+    """The browser's own file button. Its form needs _UPLOAD_FORM.
+    form: the id of a form elsewhere on the page that it belongs to."""
+    return (f'<label for="{esc(field_id)}">{esc(label)}</label>'
+            f'<input type="file" id="{esc(field_id)}" name="files" '
+            f'accept="{esc(accept)}"{" multiple" if multiple else ""}'
+            + (f' form="{esc(form)}"' if form else "") + '>')
+
+
+# What a form with a file button carries. app.js then sends the files
+# itself, to say how far it is; without script the browser does.
+_UPLOAD_FORM = ('enctype="multipart/form-data" data-upload '
+                f'data-max-bytes="{uploads.MAX_BYTES}" '
+                f'data-max-words="{uploads.size_words(uploads.MAX_BYTES)}"')
+_MODEL_FILES = ".stl,.step,.stp,.obj"
 
 
 def _empty_plates_html(session, return_to):
@@ -461,8 +479,8 @@ installed; Orca-Accessible-Wrapper never replaces its engine, only its screens.<
 <h2 id="tour-flow">How a print job flows</h2>
 <ol>
 <li><strong>Start a new print job</strong> from the home page: choose
-one of your printers and give the path of your model file (an STL, STEP
-or OBJ file). Orca-Accessible-Wrapper builds the project itself. Or <strong>Open a
+one of your printers and choose one or more model files (STL, STEP
+or OBJ). Orca-Accessible-Wrapper builds the project itself. Or <strong>Open a
 project file</strong> you saved earlier.</li>
 <li><strong>Edit</strong> on the tabs - quality, strength, supports,
 adhesion, filaments, placement, everything. Changes are staged first
@@ -568,32 +586,37 @@ back at any time, from anywhere in Orca-Accessible-Wrapper.</p>
     return page("Help and tour", body, msg=msg)
 
 
-def render_start(printers, last="", msg=None):
-    """The new job: which printer, which model file.
+def render_start(printers, last="", msg=None, server=False):
+    """The new job: which printer, which model files.
 
     printers: the user's own; last: the one the last job was for, chosen
-    already (as is an only printer).
+    already (as is an only printer). server: server mode, where typed
+    paths are the server's.
     """
     chosen = printers[0] if len(printers) == 1 else last
     if printers:
         radios = "".join(
             '<label class="radio-row"><input type="radio" name="printer" '
-            f'value="{esc(name)}"{" checked" if name == chosen else ""}> '
-            f"{esc(name)}</label>" for name in printers)
+            f'value="{esc(name)}"{" checked" if name == chosen else ""} '
+            f"required> {esc(name)}</label>" for name in printers)
         form = f"""
-<form method="post" action="/new-job">
+<form method="post" action="/new-job" {_UPLOAD_FORM}>
 <fieldset>
   <legend>Which printer is this job for?</legend>
   {radios}
 </fieldset>
 <p><a href="/printers">Add another printer</a></p>
-<h2>The model file</h2>
-<p>Give Orca-Accessible-Wrapper your model (an STL, STEP or OBJ file) and it
-creates the project itself and opens it right here. The settings start
+<h2>The model files</h2>
+<p>Give Orca-Accessible-Wrapper your model (one or more STL, STEP or OBJ
+files) and it creates the project itself and opens it right here. Several
+files go into one project. The settings start
 from the newest project you have saved for that printer, or from
 OrcaSlicer's own presets for the first one.</p>
 <div class="setting-row">
-  <label for="model-path">Full path to the model file</label>
+  {_file_field("model-files", "Choose model files on this computer",
+               _MODEL_FILES)}
+  <label for="model-path">Or type the full path to a model
+  file{" on the server" if server else ""}</label>
   <input type="text" id="model-path" name="model_path" size="70">
   {browse_button("model-path", "model", "the model file")}
 </div>
@@ -613,8 +636,9 @@ printer.</p>
     return page("Start a new print job", body, msg=msg)
 
 
-def render_files(projects_dir, files, msg=None):
-    """Open-a-project page: list of 3MFs in the folder + a path field."""
+def render_files(projects_dir, files, server=False, msg=None):
+    """Open-a-project page: list of 3MFs in the folder + a path field.
+    server: in server mode one can be uploaded too."""
     if files:
         items = "".join(
             "<li>"
@@ -626,13 +650,24 @@ def render_files(projects_dir, files, msg=None):
     else:
         listing = "<p>No project files found in the projects folder yet.</p>"
 
+    upload_html = f"""
+<h2>Upload a project from this computer</h2>
+<p>The project is copied into the projects folder on the server, and that
+copy is the one you edit. The file on this computer stays as it is. A
+project with the same name is never replaced.</p>
+<form method="post" action="/upload-project" {_UPLOAD_FORM}>
+  {_file_field("project-file", "Choose a project 3MF file on this computer",
+               ".3mf", multiple=False)}
+  <button id="btn-upload-project">Upload and open it</button>
+</form>""" if server else ""
+    where = " on the server" if server else ""
     body = f"""
 <h1>Open a project</h1>
 <h2>Projects in {esc(str(projects_dir))}</h2>
-{listing}
-<h2>Open from somewhere else</h2>
+{listing}{upload_html}
+<h2>Open from somewhere else{where}</h2>
 <form method="post" action="/open">
-  <label for="path">Full path to a project 3MF file</label>
+  <label for="path">Full path to a project 3MF file{where}</label>
   <input type="text" id="path" name="path" size="70" required>
   {browse_button("path", "project", "the project file")}
   <button>Open this file</button>
@@ -1557,7 +1592,7 @@ def _axis_size_html(session, o):
     width, depth or height scales the whole object</label>"""
 
 
-def render_placement_tab(session, msg=None):
+def render_placement_tab(session, msg=None, server=False):
     """Placement: object positions in words plus editable X/Y fields.
 
     Multi-plate projects group the objects under one heading per
@@ -1781,21 +1816,40 @@ def render_placement_tab(session, msg=None):
         staged = [c for c in session.pending if c["kind"] == "add_model"]
         note = ("".join(f" {esc(c['label'])} is staged, not saved."
                         for c in staged))
+        # A form of its own (below the page's), so that no other button
+        # sends the files along.
+        form = f"add-model-form-{esc(pid)}"
+        where = f"plate {pid}" if multi else "the plate"
+        choose = _file_field(
+            f"f-addfiles__{pid}", f"Add model files to {where}: choose STL, "
+            "STEP or OBJ files on this computer", _MODEL_FILES,
+            form=f"add-model-form-{pid}")
         return f"""
   <div class="setting-row">
-    <label for="f-addmodel__{esc(pid)}">Add a model file to this plate -
-    the full path of an STL, STEP or OBJ file (it is laid out with
-    the rest of the plate, spilling onto new plates when it does not fit){note}</label>
+    {choose}
+    <label for="f-addmodel__{esc(pid)}">Or type the full path of a model
+    file{" on the server" if server else ""}</label>
     <input type="text" id="f-addmodel__{esc(pid)}" name="addmodel__{esc(pid)}"
-           value="" size="60">
+           value="" size="60" form="{form}">
     {browse_button(f"f-addmodel__{pid}", "model", "the model file")}
-    <button name="add_model" value="{esc(pid)}">Add the model file to
-    this plate</button>
+    <p class="hint">New models are laid out with the rest of the plate,
+    spilling onto new plates when they do not fit.{note}</p>
+    <button name="add_model" value="{esc(pid)}" form="{form}"
+    id="btn-addmodel__{esc(pid)}">Add the model files to
+    {esc(where)}</button>
   </div>"""
 
+    def add_model_forms(pids):
+        return "".join(
+            f'<form id="add-model-form-{esc(pid)}" method="post" '
+            f'action="/project/placement" {_UPLOAD_FORM}></form>'
+            for pid in pids)
+
     objs = session.objects()
+    add_pids = [p["id"] for p in plates]
     if not multi:
         pid = (plates[0]["id"] if plates else "") or "all"
+        add_pids = [pid]
         rows = (auto_buttons(pid) + add_model_html(pid)
                 + "".join(object_fieldset(o) for o in objs))
     else:
@@ -1850,6 +1904,7 @@ def render_placement_tab(session, msg=None):
   <button class="primary" id="btn-apply-placement">Apply changes on this
   tab</button>
 </form>
+{add_model_forms(add_pids)}
 </div>
 {_view_panel(session)}
 </div>"""

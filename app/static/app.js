@@ -1,6 +1,6 @@
 /* Orca-Accessible-Wrapper - the app's JavaScript, loaded on every page.
  *
- * Three small jobs, all in service of screen-reader comfort:
+ * Four small jobs, all in service of screen-reader comfort:
  *
  * 1. FOCUS RETENTION. Every action is a form post followed by a fresh
  *    page load, and a fresh page normally dumps focus at the top - which
@@ -16,6 +16,10 @@
  *    without ever moving focus.
  *
  * 3. The building and slicing screens' once-a-second polls.
+ *
+ * 4. UPLOADS. A form with chosen files is sent from here, so that the
+ *    page can say how far it is and offer Cancel. The next page then
+ *    loads as it does after any other action.
  *
  * Everything works without JavaScript too; these are comfort layers.
  */
@@ -165,6 +169,124 @@
             say("Lost contact with Orca-Accessible-Wrapper - type the path into "
                 + "the field instead.");
           });
+      });
+    });
+
+  /* -------------------------------------------------- uploads */
+
+  // Without script the browser sends the form itself; it says little
+  // about how far it is, but the result is the same.
+  var sizeWords = function (bytes) {
+    var mb = bytes / 1048576;
+    return mb >= 1024 ? (mb / 1024).toFixed(1) + " GB"
+                      : Math.max(mb, 0.1).toFixed(1) + " MB";
+  };
+  var uploading = false;
+  Array.prototype.forEach.call(
+    document.querySelectorAll("form[data-upload]"),
+    function (form) {
+      form.addEventListener("submit", function (e) {
+        if (uploading) {
+          e.preventDefault();
+          say("An upload is still running. Wait for it, or cancel it.");
+          return;
+        }
+        // form.elements also has the fields elsewhere on the page that
+        // name this form.
+        var files = [];
+        Array.prototype.forEach.call(form.elements, function (field) {
+          if (field.type === "file") {
+            files = files.concat(Array.prototype.slice.call(field.files));
+          }
+        });
+        if (!files.length) return;
+        e.preventDefault();
+
+        var total = files.reduce(function (n, f) { return n + f.size; }, 0);
+        if (total > Number(form.getAttribute("data-max-bytes"))) {
+          say("Not uploaded: " + sizeWords(total) + " is too big. "
+              + form.getAttribute("data-max-words")
+              + " is the most in one go.");
+          return;
+        }
+
+        var button = e.submitter || document.activeElement;
+        var data = new FormData(form);
+        if (button && button.name) data.append(button.name, button.value);
+
+        var line = document.createElement("p");
+        line.className = "upload-line";
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Cancel the upload";
+        button.insertAdjacentElement("afterend", line);
+        line.insertAdjacentElement("afterend", cancel);
+
+        // The line beside the button is for the eyes; only the status
+        // line is a live region, so nothing is spoken twice.
+        var tell = function (text) {
+          line.textContent = text;
+          say(text);
+        };
+        var what = files.length === 1 ? files[0].name
+                                      : files.length + " files";
+        var percent = 0;
+        var heartbeat = null;
+        var request = new XMLHttpRequest();
+        var end = function (text) {
+          uploading = false;
+          clearInterval(heartbeat);
+          // Never take away the button that has the focus.
+          if (document.activeElement === cancel) button.focus();
+          cancel.remove();
+          if (text) {
+            line.remove();
+            say(text);
+          }
+        };
+        var lost = "The upload of " + what + " failed: lost contact with "
+          + "Orca-Accessible-Wrapper. Nothing was kept. Try again.";
+
+        request.upload.addEventListener("progress", function (event) {
+          if (event.lengthComputable && event.total) {
+            percent = Math.floor(100 * event.loaded / event.total);
+            line.textContent = "Uploading " + what + ": " + percent
+              + " percent.";
+          }
+        });
+        request.upload.addEventListener("load", function () {
+          clearInterval(heartbeat);
+          if (document.activeElement === cancel) button.focus();
+          cancel.remove();
+          tell("The upload has finished. Orca-Accessible-Wrapper is "
+               + "reading " + what + " now.");
+        });
+        request.addEventListener("load", function () {
+          var next = "";
+          try { next = JSON.parse(request.responseText).next; }
+          catch (err) { /* not an answer from the upload */ }
+          if (next) {
+            end("");
+            window.location = next;
+          } else {
+            end("Problem: the upload of " + what + " was not accepted. "
+                + "The Diagnostics page may say why.");
+          }
+        });
+        request.addEventListener("error", function () { end(lost); });
+        request.addEventListener("abort", function () {
+          end("The upload was cancelled. Nothing was kept.");
+        });
+        cancel.addEventListener("click", function () { request.abort(); });
+
+        uploading = true;
+        tell("Uploading " + what + ", " + sizeWords(total) + ".");
+        heartbeat = setInterval(function () {
+          say("Uploading: " + percent + " percent.");
+        }, 15000);
+        request.open("POST", form.getAttribute("action"));
+        request.setRequestHeader("X-Upload-Script", "1");
+        request.send(data);
       });
     });
 

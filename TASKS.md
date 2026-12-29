@@ -29,38 +29,16 @@ on GitHub yet.
 - Then require both checks before a pull request can be merged: on
   GitHub, a branch rule for `main`.
 
-## 3. Upload files from the browser
+## 3. Check the file upload with a screen reader
 
-In server mode a file has to be on the server already, and its path has
-to be typed. The Browse button works only on Windows and only in the
-program's own window.
+Uploading works, and was tried in Chromium with the keyboard. Nobody has
+listened to it yet.
 
-Decided:
-
-- Model files (STL, STEP, OBJ) are uploaded in both modes, with the
-  browser's own file button, on the Start page and under "Add a model".
-  It takes several files at once (see also task 4).
-- Project files (3MF) are uploaded only in server mode. The upload goes
-  into the projects folder, never replaces a project of the same name,
-  and the page says that this copy is the one being edited. The windowed
-  app keeps opening projects where they are, so saves go to the original.
-- Typing a path still works in both modes. OrcaSlicer's location and the
-  projects folder stay paths.
-
-To do:
-
-- The server reads only simple forms now. It must take large files
-  without holding them in memory, and answer other pages meanwhile.
-- Check file type and size, clean up file names, and set a size limit:
-  server mode has no password, so anyone on the network could fill the
-  disk.
-- Delete an uploaded model once it is in the project, and whatever is
-  left of a failed or cancelled upload.
-- Say in words that an upload is running, has finished or has failed.
-- Check the file button with a screen reader, in a browser and in the
-  Windows app window.
-- Update `README.md`, which says there are no Browse buttons in server
-  mode and that paths must be typed.
+- In a browser: the file button on the Start page, under Placement and,
+  in server mode, on "Open a project". Listen for the chosen files, the
+  progress of a long upload, Cancel, and the result.
+- The same in the Windows app window (Start page and Placement). If the
+  file button works well there, the Browse button for model files can go.
 
 ## 4. Saved presets
 
@@ -96,8 +74,6 @@ Proposed, not decided yet:
 - Changing a preset later does not change projects already made with it.
 - The Start page says which filament and build plate each choice gives,
   OrcaSlicer's defaults included.
-- The Start page takes several model files. It takes one now, but the
-  code that builds the project already accepts a list.
 - To settle: a preset and a project with different numbers of filaments,
   and a clear name, since "preset" already means OrcaSlicer's own.
 

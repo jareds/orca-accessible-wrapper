@@ -2125,32 +2125,36 @@ class ProjectSession:
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
-    def _build_import_source(self, model_path, exe):
-        """A temporary project holding just the new model, built the
+    def _build_import_source(self, model_paths, exe):
+        """A temporary project holding just the new models, built the
         same way a new print job is (the slicer's own importer, this
         project's settings as the base)."""
         import newjob
         target = self._staging_dir() / (
-            f"import-{Path(model_path).stem}-{len(self.pending)}.3mf")
-        newjob.create_project(exe, self.path, [model_path], target)
+            f"import-{model_paths[0].stem}-{len(self.pending)}.3mf")
+        newjob.create_project(exe, self.path, model_paths, target)
         return target
 
     def _open_source(self, path):
         return type(self)(path)
 
-    def stage_add_model(self, model_path, exe, plate_id=None):
-        """Stage adding a model file's object(s) to a plate. The
-        slicer's importer runs now (so a bad file is heard about
+    def stage_add_model(self, models, exe, plate_id=None):
+        """Stage adding the object(s) of one model file, or of a list
+        of them, to a plate. They are laid out together, as one change.
+        The slicer's importer runs now (so a bad file is heard about
         right away); the objects are copied in at save time.
         Returns (names, notes)."""
-        model_path = Path(str(model_path).strip().strip('"'))
-        if not model_path.is_file():
-            raise ProjectError(f"The model file {model_path} was not "
-                               "found.")
         import newjob
-        if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
-            raise ProjectError(f"{model_path.name} cannot be added: only "
-                               "STL, STEP and OBJ files can.")
+        if isinstance(models, (str, Path)):
+            models = [models]
+        model_paths = [Path(str(m).strip().strip('"')) for m in models]
+        for model_path in model_paths:
+            if not model_path.is_file():
+                raise ProjectError(f"The model file {model_path} was not "
+                                   "found.")
+            if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
+                raise ProjectError(f"{model_path.name} cannot be added: "
+                                   "only STL, STEP and OBJ files can.")
         if not exe:
             raise ProjectError("The slicer program path is not set - "
                                "see Settings.")
@@ -2160,7 +2164,7 @@ class ProjectSession:
             plate_id = plates[0]["id"] if plates else None
         if plate_id is None:
             raise ProjectError("This project has no plate to add to.")
-        source = self._build_import_source(model_path, exe)
+        source = self._build_import_source(model_paths, exe)
         src = self._open_source(source)
         src_objs = src.objects()
         if not src_objs:
@@ -2183,7 +2187,7 @@ class ProjectSession:
             "offsets": offsets_src, "placements": new_places,
             "old": "not in the project",
             "new": "added and placed by arranging",
-            "label": f"Add {model_path.name}"})
+            "label": "Add " + ", ".join(p.name for p in model_paths)})
         return [o["name"] for o in src_objs], notes
 
     def _drop_import_source(self, change):
