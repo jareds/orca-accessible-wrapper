@@ -259,6 +259,14 @@ def create_project(exe, donor_path, model_paths, target_path):
             if proc.returncode == 0 and (staging / out_name).is_file():
                 result = {"return_code": 0}
                 break
+            # Windows gets no result.json for a failure either, but the
+            # exit code of one that OrcaSlicer reports is known. Trying
+            # again would not help.
+            reason = orca_engine.exit_reason(proc.returncode)
+            if reason:
+                result = {"return_code": proc.returncode,
+                          "error_string": reason}
+                break
         if result is None:
             raise ProjectError(
                 "The slicer engine stopped unexpectedly "

@@ -49,6 +49,10 @@ foreach ($id in $ids) {
 }
 '''
 
+[tasks."setup:orca-portable"]
+description = "Windows: unpack OrcaSlicer without winget, for GitHub's test machines"
+run = "python scripts/install_orca_windows.py"
+
 [tasks.bootstrap]
 description = "Python packages and OrcaSlicer (Windows: Inno Setup too)"
 run = ["mise run setup", "mise run setup:orca"]
@@ -85,6 +89,10 @@ run = "python -m unittest -v"
 [tasks."test:packaged"]
 description = "Drive the built Orca-Accessible-Wrapper.exe"
 run = "python -m unittest tests.test_packaged -v"
+
+[tasks."test:ci"]
+description = "The tests as GitHub runs them; see scripts/run_tests.py"
+run = "python scripts/run_tests.py"
 
 # --- Packaging --------------------------------------------------------
 

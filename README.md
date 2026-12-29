@@ -265,6 +265,11 @@ The tests never touch your real settings. Those that slice for real are
 skipped when OrcaSlicer is not installed. `tests/README.md` describes what
 each file covers.
 
+GitHub runs them on Linux and Windows for every pull request, and builds
+the Windows program too (`.github/workflows/tests.yml`). There, a missing
+OrcaSlicer fails the run. The run's summary page counts the skipped tests
+and says why each was skipped.
+
 ### Building the installer
 
 On Windows, after `mise run bootstrap`:

@@ -8,8 +8,9 @@ work invisibly, and the result comes back as a plain-language report.
   working directory is the run's own folder.
 - The exit code means something: 0 on success, anything else a failure.
   The reason is in result.json (error_string), which OrcaSlicer writes
-  into the working directory; without it, the log's last meaningful
-  line is quoted.
+  into the working directory, but on Linux only. On Windows the exit
+  code stands for the same reason (EXIT_REASONS). Without either, the
+  log's last meaningful line is quoted.
 - The report's numbers live INSIDE the produced .gcode.3mf:
   Metadata/slice_info.config carries, per plate, prediction (seconds),
   weight (grams), one <filament> per slot with used_g, the object
@@ -224,12 +225,127 @@ def stated_error(result_path):
     return ""
 
 
+# OrcaSlicer's own words for its exit codes: "cli_errors" in
+# src/OrcaSlicer.cpp and the CLI_ numbers in src/libslic3r/Utils.hpp,
+# 2.5.4. Left out: -1, which its Windows starter also returns when it
+# cannot load the program and has printed why.
+EXIT_REASONS = {
+    -2: "Invalid parameters to the slicer.",
+    -3: "The input files to the slicer are not found.",
+    -4: (
+        "File list order to the slicer is invalid. Please make sure the "
+        "3mf in the first place."),
+    -5: "The input preset file is invalid and can not be parsed.",
+    -6: "The input model file to the slicer can not be parsed.",
+    -7: "Unsupported printer technology (not FDM).",
+    -8: "Unsupported CLI instruction.",
+    -9: "Failed copying objects.",
+    -10: "Failed scaling an object to fit the plate.",
+    -11: "Failed exporting STL files.",
+    -12: "Failed exporting OBJ files.",
+    -13: "Failed exporting 3mf files.",
+    -14: (
+        "Out of memory during slicing. Please upload a model with lower "
+        "geometry resolution and try again."),
+    -15: "The selected printer is not supported.",
+    -16: "The selected printer is not compatible with the 3mf.",
+    -17: (
+        "The selected printer is not compatible with the process preset "
+        "in the 3mf."),
+    -18: "Invalid parameter value(s) included in the 3mf file.",
+    -19: "post_process is not supported under CLI.",
+    -20: (
+        "The selected printer's bed size is smaller than the bed size "
+        "used in the print profile."),
+    -21: "An error occurred when auto-arranging object(s).",
+    -22: "An error occurred when auto-orienting object(s).",
+    -23: (
+        "Found modified parameter in printer preset in the 3mf file, "
+        "which should not be changed."),
+    -24: (
+        "Unsupported 3MF version. Please make sure the 3MF file was "
+        "created with the official version of Bambu Studio, not a beta "
+        "version."),
+    -25: "Failed exporting the G-code statistics.",
+    -50: (
+        "The plate has nothing to slice: it is empty, or no object on it "
+        "is both printable and fully inside the print volume."),
+    -51: (
+        "There are some incorrect slicing parameters in the 3mf. Please "
+        "verify the slicing of all plates in Orca Slicer before "
+        "uploading."),
+    -52: (
+        "Some objects are located over the boundary of the heated bed."),
+    -53: "Failed creating directory when exporting cache data.",
+    -54: "Failed exporting cache data.",
+    -55: "Cache data not found.",
+    -56: "Cache data can not be parsed.",
+    -57: "Failed importing cache data.",
+    -58: (
+        "Slicing time of a certain plate exceeds the limit. Please "
+        "simplify the model or use a larger slicing layer height."),
+    -59: (
+        "Triangle count of single plate exceeds the limit. Please "
+        "simplify the model and try to upload again."),
+    -60: "No printable objects to slice after skipping.",
+    -61: (
+        "Filaments are not compatible with the plate type. Please verify "
+        "the slicing of all plates in Orca Slicer before uploading."),
+    -62: (
+        "The temperature difference of the filaments used is too large. "
+        "Please verify the slicing of all plates in Orca Slicer before "
+        "uploading."),
+    -63: (
+        "Object conflicts were detected when using print-by-object mode. "
+        "Please verify the slicing of all plates in Orca Slicer before "
+        "uploading."),
+    -64: (
+        "Object conflicts were detected. Please verify the slicing of all"
+        " plates in Orca Slicer before uploading."),
+    -65: (
+        "Some slicing parameters cannot work with Spiral Vase mode. "
+        "Please solve the issue in Orca Slicer before uploading."),
+    -66: (
+        "Some filaments cannot be mapped to correct extruders for multi-"
+        "extruder Printer."),
+    -67: "Not support printing 2 or more TPU filaments.",
+    -68: "Some filaments cannot be printed on the extruder mapped to.",
+    -69: (
+        "A mixed filament is invalid: its components are different "
+        "filament types, or it has no filament of its own."),
+    -100: (
+        "Failed slicing the model. Please verify the slicing of all "
+        "plates on Orca Slicer before uploading."),
+    -101: (
+        "G-code conflicts detected after slicing. Please make sure the "
+        "3mf file can be successfully sliced in the latest Orca Slicer. "
+        "If the file slices normally in Orca Slicer, try moving the wipe "
+        "tower further from other models, as we use more conservative "
+        "parameters for it during upload."),
+    -102: (
+        "Found G-code in unprintable area of multi-extruder printers "
+        "after slicing. Please make sure the 3mf file can be successfully"
+        " sliced in the latest Orca Slicer."),
+}
+
+
+def exit_reason(rc):
+    """The reason a Windows exit code stands for, or "". Windows reports
+    -24 as 4294967272. Other codes say nothing here: Linux cuts them to
+    one byte and Python gives a killed program a small negative one, but
+    there result.json has the reason."""
+    if rc is None or rc < 2 ** 31:
+        return ""
+    return EXIT_REASONS.get(rc - 2 ** 32, "")
+
+
 def failure_reason(result_path, log_path, rc):
-    """Why a run failed, in the engine's own words: result.json's
-    reason, and its last printed line, which names the setting where
-    result.json only says "There are some incorrect slicing parameters"
-    ("Layer height cannot exceed nozzle diameter")."""
-    said = [s for s in (stated_error(result_path), last_words(log_path)) if s]
+    """Why a run failed, in the engine's own words: the reason from
+    result.json or the exit code, and its last printed line, which names
+    the setting where the reason only says "There are some incorrect
+    slicing parameters" ("Layer height cannot exceed nozzle diameter")."""
+    said = [s for s in (stated_error(result_path) or exit_reason(rc),
+                        last_words(log_path)) if s]
     if said:
         return " ".join(dict.fromkeys(said))
     return ("The engine stopped without an error message "
@@ -302,6 +418,8 @@ def parse_sliced_3mf(path):
 _NOISE = re.compile(
     r"OpenGL probe|Initializing StaticPrintConfigs|"
     r"Function took|^\s*$|"
+    # Windows without a graphics driver; slicing does not need one.
+    r"MESA OpenGL library|System OpenGL library|system opengl32\.dll|"
     r"run found error")
 # The "[stamp] [thread] [level]" prefix in front of every logged line.
 _PREFIX = re.compile(r"^\[[^\]]*\]\s*\[[^\]]*\]\s*\[\w+\]\s*")

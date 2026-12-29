@@ -60,10 +60,11 @@ programs.nix-ld.libraries = with pkgs; [
 
 ### Debian and Ubuntu
 
-Not tried yet; these packages should bring everything:
+On Ubuntu 24.04 these packages bring everything (Debian is not tried):
 
     sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 libsecret-1-0 \
-        libgl1 libegl1 libopengl0 libgstreamer-plugins-base1.0-0
+        libgl1 libegl1 libopengl0 libgstreamer-plugins-base1.0-0 \
+        libsm6 libice6
 
 ## Tests
 

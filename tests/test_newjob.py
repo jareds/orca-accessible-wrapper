@@ -206,6 +206,16 @@ class CreateProjectTests(unittest.TestCase):
                       str(ctx.exception))
         self.assertFalse(target.exists())
 
+    def test_a_refusal_on_windows_is_named_and_not_retried(self):
+        # There a refusal writes no result.json, like a crash.
+        refused = mock.Mock(returncode=2 ** 32 - 24)
+        with mock.patch.object(newjob.build_job, "run",
+                               return_value=refused) as run, \
+                self.assertRaises(ProjectError) as ctx:
+            newjob.create_project("fake.exe", self.donor, [self.model],
+                                  self.sandbox / "created.3mf")
+        self.assertEqual(run.call_count, 1)
+        self.assertIn("Unsupported 3MF version", str(ctx.exception))
 
     def test_orcas_merge_without_result_json_succeeds(self):
         # OrcaSlicer 2.5.4 writes the project and exits 0 but writes
