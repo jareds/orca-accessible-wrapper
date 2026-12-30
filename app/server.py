@@ -12,6 +12,7 @@ Routes:
   GET/POST /setup           first-run setup / settings
   GET/POST /printers        your printers, and every printer OrcaSlicer
                             supports to choose from
+  GET/POST /bambuddy        Bambuddy's address and API key, and a test
   GET  /start               the new-job page: printer and model file
   POST /new-job             start building a project from model files,
                             uploaded or by path (no GUI), in the background
@@ -55,6 +56,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import bambuddy
 import build_job
 import config_store
 import diagnostics
@@ -350,6 +352,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if parts == ["printers"]:
             return self._get_printers(config)
+
+        if parts == ["bambuddy"]:
+            address, key = bambuddy.settings(config)
+            return self._send_html(webui.render_bambuddy(
+                address, bool(address), bool(key), msg=self._msg()))
 
         if parts[0] == "saved-settings":
             return self._get_saved_settings(parts)
@@ -679,6 +686,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setup(config, field)
         if parts == ["printers"]:
             return self._post_printers(config, field)
+        if parts == ["bambuddy"]:
+            return self._post_bambuddy(config, field)
         if parts[0] == "saved-settings" and len(parts) == 2:
             return self._post_saved_settings(parts[1], field)
         if parts == ["tour", "done"]:
@@ -887,6 +896,55 @@ class Handler(BaseHTTPRequestHandler):
         return self._redirect(
             "/" if config.get("tour_seen") else "/tour?first=1",
             msg=f"Settings saved.{note}")
+
+    # ----------------------------------------------------- Bambuddy
+
+    def _post_bambuddy(self, config, field):
+        """Save, test or remove Bambuddy's address and key. The key goes
+        into no link and no page, so a problem is shown right here."""
+        old_address, old_key = bambuddy.settings(config)
+        if field("action") == "remove":
+            config.pop("bambuddy", None)
+            config_store.save(config)
+            return self._redirect("/bambuddy", msg=(
+                "Removed Bambuddy's address and API key from this program. "
+                "The key still works until you delete it in Bambuddy."))
+        typed = field("address")
+        problems = {}
+        address = key = ""
+        try:
+            address = bambuddy.clean_address(typed)
+        except bambuddy.AddressProblem as e:
+            problems["address_problem"] = str(e)
+        try:
+            key = bambuddy.clean_key(field("key"))
+        except bambuddy.KeyProblem as e:
+            problems["key_problem"] = str(e)
+        if not problems and not key and old_key:
+            if address == old_address:
+                key = old_key
+            else:
+                # Whoever changes the address must not get the saved key
+                # sent there.
+                problems["key_problem"] = (
+                    "The saved API key belongs to the old address, so it is "
+                    "not sent to a new one. Paste the key again.")
+        if problems:
+            return self._send_html(webui.render_bambuddy(
+                typed, bool(old_address), bool(old_key),
+                msg="Nothing was saved. " + " ".join(problems.values()),
+                **problems))
+        config["bambuddy"] = {"address": address, "key": key}
+        config_store.save(config)
+        saved = f"Saved. Bambuddy's address is {address}."
+        if field("action") != "test":
+            return self._redirect("/bambuddy", msg=saved)
+        try:
+            result = "The test worked. " + bambuddy.test(address, key)
+            diagnostics.log("The test of the connection to Bambuddy worked")
+        except bambuddy.BambuddyError as e:
+            result = f"The test did not work. {e}"
+        return self._redirect("/bambuddy", msg=f"{saved} {result}")
 
     # ----------------------------------------------------- printers
 
