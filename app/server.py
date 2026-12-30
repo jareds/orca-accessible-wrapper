@@ -27,6 +27,7 @@ Routes:
                             filaments placement all review
   GET/POST /project/setting/<key>   one setting's edit page
   POST /project/discard     drop one staged change
+  GET/POST /project/save-settings   keep the settings under a name
   POST /project/save        write the file (backup + verify)
   GET  /project/slice       the Slice page: warnings and Slice now
   POST /project/slice       start a headless slice of the saved file
@@ -62,6 +63,7 @@ import orca_presets
 import orca_program
 import preflight
 import preview
+import saved_settings
 import settings_catalog
 import slicer_project
 import toolpath
@@ -347,9 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_printers(config)
 
         if parts == ["start"]:
-            return self._send_html(webui.render_start(
-                config.get("printers", []), config.get("last_printer", ""),
-                msg=self._msg(), server=self._server_names() is not None))
+            return self._get_start(config)
 
         if parts in (["api", "toolpath"], ["api", "toolpath-facts"]):
             # The sliced preview's data (Phase V): the binary segment
@@ -485,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
         if tab == "presets":
             return self._send_html(webui.render_presets_tab(
                 session, self._preset_view(session, config), msg=msg))
+        if tab == "save-settings":
+            return self._get_save_settings(session, msg)
         if tab == "placement":
             return self._send_html(webui.render_placement_tab(
                 session, msg=msg,
@@ -792,6 +794,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_flushing(session, form, field)
         if parts[1] == "presets":
             return self._post_presets(session, field)
+        if parts[1] == "save-settings":
+            return self._post_save_settings(session, config, field)
         if parts[1] == "placement":
             return self._post_placement(session, form, field)
         if parts[1] == "layers":
@@ -971,11 +975,81 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/files", msg=(
                 f"Problem: {e} The uploaded file was not kept."))
 
+    def _get_start(self, config):
+        printers, exe = config.get("printers", []), config.get("slicer_exe")
+        defaults, msg, saved = {}, self._msg(), []
+        for printer in printers:
+            try:
+                process, filament = orca_presets.default_presets(exe, printer)
+            except orca_presets.ProfileError:
+                continue    # the build says what is wrong with the library
+            if process and filament:
+                defaults[printer] = webui.settings_words(
+                    process, [filament], newjob.DEFAULT_BED_TYPE)
+        try:
+            saved = saved_settings.load()
+        except ProjectError as e:
+            msg = " ".join(filter(None, [msg, f"Problem: {e}"]))
+        return self._send_html(webui.render_start(
+            printers, config.get("last_printer", ""), msg=msg,
+            server=self._server_names() is not None, saved=saved,
+            defaults=defaults))
+
+    def _save_settings_url(self, name):
+        return "/project/save-settings?" + urllib.parse.urlencode(
+            {"name": name})
+
+    def _get_save_settings(self, session, msg):
+        conflict = session.unit_conflict()
+        if conflict:
+            return self._redirect("/project/unit-question?"
+                                  + urllib.parse.urlencode({
+                                      "key": conflict["key"], "return_to":
+                                      "/project/save-settings"}))
+        name = self._query().get("name", [""])[0].strip()
+        try:
+            entry = saved_settings.capture(session)
+            old = saved_settings.find(entry["printer"], name)
+        except ProjectError as e:
+            return self._redirect("/project/presets", msg=f"Problem: {e}")
+        return self._send_html(webui.render_save_settings(
+            session, entry, old["name"] if old else name,
+            exists=old is not None, msg=msg))
+
+    def _post_save_settings(self, session, config, field):
+        name = " ".join(field("name").split())
+        if session.unit_conflict():
+            return self._redirect(self._save_settings_url(name))
+        try:
+            # Only the settings that the page named may be replaced.
+            entry = saved_settings.save(
+                session, name, replace=bool(name) and
+                field("replace").casefold() == name.casefold())
+        except ProjectError as e:
+            return self._redirect(self._save_settings_url(name),
+                                  msg=f"Not saved: {e}")
+        config_store.add_names(config, "printers", [entry["printer"]])
+        diagnostics.log(f"Settings of {session.path.name} saved as "
+                        f"{entry['name']} for {entry['printer']}")
+        return self._redirect("/project/presets", msg=(
+            f"Saved the settings as {entry['name']}. The Start page offers "
+            f"them for {entry['printer']}."))
+
     def _post_new_job(self, config, field):
-        """Create a project from model files (see newjob.py): on the
-        settings of the newest project saved for the chosen printer,
-        or on OrcaSlicer's own presets for it when there is none."""
-        printer = field("printer")
+        """Create a project from model files (see newjob.py): on
+        OrcaSlicer's own presets for the chosen printer, or on settings the
+        user saved for it."""
+        printer, saved = field("printer"), None
+        if printer.startswith("saved:"):
+            try:
+                saved = saved_settings.by_id(printer.removeprefix("saved:"))
+            except ProjectError as e:
+                return self._redirect("/start", msg=f"Problem: {e}")
+            if saved is None:
+                return self._redirect("/start", msg=(
+                    "Those saved settings do not exist any more. Choose "
+                    "again."))
+            printer = saved["printer"]
         models = list(self._uploaded_files())
         model = field("model_path").strip().strip('"')
         if not model and not models:
@@ -1005,36 +1079,20 @@ class Handler(BaseHTTPRequestHandler):
 
         projects_dir = Path(config["projects_dir"])
         projects_dir.mkdir(parents=True, exist_ok=True)
-        candidates = sorted(projects_dir.glob("*.3mf"),
-                            key=lambda p: p.stat().st_mtime, reverse=True)
-        candidates = [p for p in candidates
-                      if not p.name.endswith(".pre-edit-backup.3mf")]
-        candidates += [Path(p) for p in config.get("recent", [])]
-        donor = newjob.find_donor(candidates, printer)
-
         if self._build_running():
             return self._redirect("/building", msg=self._build_running())
         target = newjob.unique_target(projects_dir, models[0])
         more = len(models) - 1
         name = models[0].name + (
             f" and {more} more file{'s' if more > 1 else ''}" if more else "")
-        if donor is None:
-            source = "OrcaSlicer's own presets"
-
-            def create():
-                return newjob.create_from_presets(exe, printer, models,
-                                                  target)
-        else:
-            source = donor.name
-
-            def create():
-                return newjob.create_project(exe, donor, models, target)
-
+        source = (f"the saved settings {saved['name']}" if saved
+                  else "OrcaSlicer's own presets")
         upload = self._upload
 
         def build():
             try:
-                return create()
+                return newjob.create_from_presets(exe, printer, models,
+                                                  target, saved=saved)
             finally:
                 if upload is not None:
                     upload.discard()

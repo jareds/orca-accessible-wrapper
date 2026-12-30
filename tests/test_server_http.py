@@ -1170,17 +1170,13 @@ class EndToEndTests(unittest.TestCase):
 
     def test_73_new_job_creates_and_opens_the_project(self):
         import newjob
-        merged = support.copy_test_project(F.sandbox,
-                                           name="merged-fixture.3mf")
-        newjob.mark_objects(merged)
-        support.add_duplicate_object(merged)
-        script = support.make_fake_merge(F.sandbox)
+        script = support.make_fake_export(F.sandbox)
         import sys as _sys
-        orig = newjob.build_merge_command
-        newjob.build_merge_command = (
-            lambda exe, donor, models, out:
-            [_sys.executable, str(script), str(merged), out, "success"])
-        self.addCleanup(setattr, newjob, "build_merge_command", orig)
+        orig = newjob.build_from_presets_command
+        newjob.build_from_presets_command = (
+            lambda exe, machine, process, filaments, models, out:
+            [_sys.executable, str(script), out, str(support.TEST_PROJECT)])
+        self.addCleanup(setattr, newjob, "build_from_presets_command", orig)
 
         model = F.sandbox / "part.stl"
         model.write_bytes(b"solid part")
@@ -1202,7 +1198,7 @@ class EndToEndTests(unittest.TestCase):
         session = server.state["session"]
         self.assertEqual(session.path.name, "part.3mf")
         self.assertEqual([o["name"] for o in session.objects()],
-                         ["second-model.stl"])
+                         ["blind-Benchy.stl"])
         self.assertEqual(session.settings.get("printer_settings_id"),
                          "Bambu Lab H2C 0.4 nozzle")
         self.assertIsNone(server.state["build_job"])
@@ -1214,11 +1210,11 @@ class EndToEndTests(unittest.TestCase):
         # An engine that is still busy for as long as the test needs.
         import newjob
         import sys as _sys
-        orig = newjob.build_merge_command
-        newjob.build_merge_command = (
-            lambda exe, donor, models, out:
+        orig = newjob.build_from_presets_command
+        newjob.build_from_presets_command = (
+            lambda *a:
             [_sys.executable, "-c", "import time; time.sleep(60)"])
-        self.addCleanup(setattr, newjob, "build_merge_command", orig)
+        self.addCleanup(setattr, newjob, "build_from_presets_command", orig)
         model = F.sandbox / name
         model.write_bytes(b"solid part")
         status, headers, _body = post(
@@ -1238,7 +1234,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("dragon.stl", body)
         self.assertIn("Cancel building", body)
         import time as _time
-        for _ in range(100):  # the donor is read before the engine starts
+        for _ in range(100):  # the presets are read before the engine starts
             _s, _h, api = get("/api/build")
             if "reading the model" in api:
                 break
@@ -1264,10 +1260,10 @@ class EndToEndTests(unittest.TestCase):
     def test_75_a_failed_build_says_why_on_the_start_page(self):
         import newjob
         import sys as _sys
-        orig = newjob.build_merge_command
-        newjob.build_merge_command = (
-            lambda exe, donor, models, out: [_sys.executable, "-c", "pass"])
-        self.addCleanup(setattr, newjob, "build_merge_command", orig)
+        orig = newjob.build_from_presets_command
+        newjob.build_from_presets_command = (
+            lambda *a: [_sys.executable, "-c", "pass"])
+        self.addCleanup(setattr, newjob, "build_from_presets_command", orig)
         model = F.sandbox / "broken.stl"
         model.write_bytes(b"solid part")
         post("/new-job", printer="Bambu Lab H2C 0.4 nozzle",
@@ -1277,7 +1273,7 @@ class EndToEndTests(unittest.TestCase):
         location = location_of(headers)
         self.assertTrue(location.startswith("/start"))
         self.assertIn("Problem:", location)
-        self.assertIn("stopped unexpectedly", location)
+        self.assertIn("did not build the project", location)
 
     def test_99_close_project_returns_home(self):
         status, headers, _body = post("/project/close")

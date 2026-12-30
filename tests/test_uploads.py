@@ -322,7 +322,7 @@ class TestUploadedModels(HttpCase):
         """Post the Start page's form with a stand-in for the build."""
         seen = {}
 
-        def build(_exe, _printer, models, target):
+        def build(_exe, _printer, models, target, saved=None):
             seen["models"] = [(m.name, m.read_bytes()) for m in models]
             if builder:
                 builder()

@@ -43,6 +43,9 @@ The checks against the real OrcaSlicer run when it is installed.
 - **Slicing** (`test_orca_engine.py`): the job against a fake engine -
   success, failure reasons, cancel, timeout, pruning - and the real one
   when it is installed.
+- **Saved settings** (`test_saved_settings.py`): what is kept under a name
+  and what is not, and new projects that start from it, sliced for real
+  too.
 - **Setup and printers** (`test_printers.py`): the first run from setup
   to the printer list to the tour, wrong programs refused, the list by
   maker and by search, adding and removing, and the Start page.
