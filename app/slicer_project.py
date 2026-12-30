@@ -318,8 +318,47 @@ class ProjectSession:
         _m, head = self._object_block_head(objectid)
         pairs = re.findall(r'<metadata key="([^"]+)" value="([^"]*)"/>',
                            head)
-        return {k: v for k, v in pairs
+        return {k: self._one_if_equal(k, v) for k, v in pairs
                 if k not in self._OBJECT_META_NOT_SETTINGS}
+
+    # A speed is a list in the project: one value for each kind of nozzle
+    # the printer can have. An object holds such a list as "200,350". It is
+    # shown as one value where all are the same, and one value typed counts
+    # for all. Sliced with OrcaSlicer 2.5.4 on 2026-12-30 for the A1 mini
+    # (1 value), X1 Carbon (2) and H2C (5).
+
+    def _one_if_equal(self, key, value):
+        if isinstance(self.settings.get(key), list):
+            values = [v.strip() for v in str(value).split(",")]
+            return values[0] if len(set(values)) == 1 else ",".join(values)
+        return value
+
+    def object_base_value(self, key):
+        """The project's value, as an object's own value is written."""
+        value = self.effective_setting(key)
+        return (self._one_if_equal(key, ",".join(value))
+                if isinstance(value, list) else value)
+
+    def can_be_own(self, key):
+        """Whether one object can have its own value of a setting."""
+        return (key in self.settings and key in self.catalog.OBJECT_SETTINGS
+                and self.scope_of(key) == "process")
+
+    def _checked_own_list(self, key, value):
+        """An object's value for a setting that is a list, or an error."""
+        values = [v.strip() for v in value.split(",")]
+        needed = len(self.settings[key])
+        if len(values) not in (1, needed):
+            raise ProjectError(
+                f"{self.catalog.label_for(key)} takes one value, or "
+                f"{needed} separated by commas, one for each kind of "
+                f"nozzle; got {len(values)}.")
+        for v in values:
+            if not re.fullmatch(r"\d+(\.\d+)?%?", v):
+                raise ProjectError(
+                    f"{self.catalog.label_for(key)} takes a number; "
+                    f'"{v}" is not one.')
+        return self._one_if_equal(key, ",".join(values))
 
     def effective_object_overrides(self, objectid):
         """Saved overrides with staged object edits applied on top."""
@@ -337,9 +376,8 @@ class ProjectSession:
         """Stage one per-object override; new_value None removes it.
 
         Only keys that exist in the project settings can be overridden
-        (Orca-Accessible-Wrapper never invents keys), and per-filament list keys
-        cannot be object overrides - Studio's own object panel offers
-        scalars only.
+        (Orca-Accessible-Wrapper never invents keys), and only those that
+        OrcaSlicer reads from an object: no filament or printer settings.
         """
         objs = {o["id"]: o for o in self.objects()}
         if objectid not in objs:
@@ -374,16 +412,19 @@ class ProjectSession:
                 raise ProjectError(
                     f"No setting named {key} exists in this project, so "
                     "it cannot be overridden per object.")
-            if isinstance(self.settings.get(key), list):
+            if key not in current and not self.can_be_own(key):
                 raise ProjectError(
-                    f"{key} is a per-filament list setting and cannot "
-                    "be overridden per object.")
+                    f"{self.catalog.label_for(key)} cannot be set for a "
+                    "single object: OrcaSlicer takes it from the project "
+                    "for all of them.")
+            if isinstance(self.settings.get(key), list):
+                new_value = self._checked_own_list(key, new_value)
             old = current.get(key)
             if new_value == old:
                 drop_staged()
                 return False
             shown_old = old if old is not None else (
-                f"project value {self.settings.get(key)}")
+                f"project value {self.object_base_value(key)}")
             change = {"kind": "object_setting", "objectid": objectid,
                       "key": key, "old": shown_old, "new": new_value,
                       "label": f"{self.catalog.label_for(key)} "
@@ -3292,6 +3333,11 @@ class ProjectSession:
         first plate.
         """
         objectid, key = change["objectid"], change["key"]
+        base = self.settings.get(key)
+        if (isinstance(base, list) and change["new"] is not None
+                and "," not in change["new"]):
+            # One value for each kind of nozzle, as OrcaSlicer writes it.
+            change = {**change, "new": ",".join([change["new"]] * len(base))}
         m, head = self._object_block_head(objectid, ms_xml)
         if m is None:
             if change["new"] is None:

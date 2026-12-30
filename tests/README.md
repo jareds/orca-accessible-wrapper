@@ -22,6 +22,12 @@ The checks against the real OrcaSlicer run when it is installed.
   verification, restore-on-failure, and the
   `different_settings_to_system` slot bookkeeping that Bambu Studio
   silently discards edits without.
+- **One object's own settings** (`test_object_settings.py`): only what
+  OrcaSlicer reads from an object is offered, speeds and accelerations
+  too, and the real OrcaSlicer prints only that object at its own speed.
+  The list is in `app/orca_object_settings.json`; after a change of the
+  OrcaSlicer version a test fails until
+  `python scripts/read_orca_object_settings.py` has read it again.
 - **The catalog** (`test_settings_catalog.py`): every curated key
   really exists in the test project (typo guard), control typing
   (checkboxes only for known booleans), and the Studio-verified tab
