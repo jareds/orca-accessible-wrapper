@@ -217,6 +217,136 @@ class StartTests(SavedCase):
         self.assertIn(f'value="{H2C}"', body)
 
 
+class UseTests(SavedCase):
+    """Saved settings on a project that is open already."""
+
+    def setUp(self):
+        super().setUp()
+        self.session.stage_setting("wall_loops", "7")
+        self.entry = saved_settings.save(self.session, "Strong")
+        self.session.discard_many(range(9))
+        patch = mock.patch.object(newjob, "create_from_presets", self.make)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def make(self, exe, _printer, _models, target, saved=None):
+        """What the engine makes of the saved settings."""
+        shutil.copy2(support.TEST_PROJECT, target)
+        made = ProjectSession(target, slicer_exe=exe)
+        made.settings["print_settings_id"] = saved["process"]
+        made.settings["filament_settings_id"] = saved["filaments"]
+        made.settings.pop("different_settings_to_system", None)
+        saved_settings.apply_changes(made, saved)
+        made.save()
+
+    def use(self, entry=None):
+        return self.request("POST", "/project/use-settings",
+                            saved=(entry or self.entry)["id"])[0]
+
+    def test_the_presets_tab_offers_those_of_this_printer(self):
+        other = dict(self.entry, id="other", name="Elsewhere", printer=X1C)
+        saved_settings._store([self.entry, other])
+        _w, body = self.get("/project/presets")
+        self.assertIn(f'value="{self.entry["id"]}"', body)
+        self.assertNotIn("Elsewhere", body)
+
+    def test_they_replace_the_projects_settings_after_review(self):
+        obj = self.session.objects()[0]
+        self.session.stage_object_setting(obj["id"], "enable_support", "1")
+        self.session.stage_setting("sparse_infill_density", "44%")
+        before = self.session.path.read_bytes()
+        where = self.use()
+        self.assertTrue(where.startswith("/project/review"), where)
+        self.assertEqual(self.session.effective_setting("wall_loops"), "7")
+        self.assertNotEqual(self.session.effective_setting(
+            "sparse_infill_density"), "44%")
+        self.assertEqual(self.session.path.read_bytes(), before)
+        _w, body = self.get("/project/review")
+        self.assertIn("Objects that keep their own settings", body)
+        self.session.save()
+        self.assertEqual(self.session.settings["wall_loops"], "7")
+        self.assertEqual(self.session.object_overrides(obj["id"])[
+            "enable_support"], "1")
+        self.assertIn("already", self.use())
+
+    def test_a_value_the_new_preset_would_change_is_kept_and_said(self):
+        self.session.stage_setting("wall_loops", "7")
+        self.session.save()
+        self.session.stage_preset("process", "Test Strength @BBL H2C")
+        self.session.save()
+        self.session.settings["wall_loops"] = "7"
+        self.assertTrue(self.use().startswith("/project/review"))
+        _w, body = self.get("/project/review")
+        self.assertIn("stays 7; the new preset alone would make it 2", body)
+        self.session.save()
+        self.assertEqual(self.session.settings["wall_loops"], "7")
+        self.assertIn("wall_loops", self.session.settings[
+            "different_settings_to_system"][0].split(";"))
+
+    def test_a_setting_that_goes_back_is_not_registered_any_more(self):
+        self.session.stage_setting("enable_support", "1")
+        self.session.save()
+        self.use()
+        self.session.save()
+        self.assertNotIn("enable_support", self.session.settings[
+            "different_settings_to_system"][0].split(";"))
+
+    def test_other_filament_counts_and_printers_change_nothing(self):
+        self.session.stage_setting("wall_loops", "4")
+        more = dict(self.entry, id="more", filaments=[MATTE] * 9)
+        other = dict(self.entry, id="other", printer=X1C)
+        saved_settings._store([more, other])
+        for entry, words in ((more, "for 9 filaments, but this project has"),
+                             (other, f"for {X1C}, but this project is for")):
+            where = self.use(entry)
+            self.assertIn(words, where)
+            self.assertIn("Nothing was changed", where)
+            self.assertEqual([c["new"] for c in self.session.pending], ["4"])
+
+
+class ManageTests(SavedCase):
+
+    def setUp(self):
+        super().setUp()
+        self.entry = saved_settings.save(self.session, "Strong")
+        self.url = f"/saved-settings/{self.entry['id']}"
+
+    def test_the_list_leads_to_each_one(self):
+        _w, body = self.get("/saved-settings")
+        self.assertIn(f'<a href="{self.url}">Strong</a>', body)
+        _w, body = self.get(self.url)
+        self.assertIn('<label for="settings-name">New name</label>', body)
+        self.assertIn("Delete Strong", body)
+        for page in ("/start", "/project/presets"):
+            self.assertIn('href="/saved-settings"', self.get(page)[1])
+
+    def test_renaming(self):
+        where, _b = self.request("POST", self.url, action="rename",
+                                 name="Strong parts")
+        self.assertIn("Renamed Strong to Strong parts", where)
+        self.assertEqual(saved_settings.load(),
+                         [{**self.entry, "name": "Strong parts"}])
+
+    def test_a_taken_or_empty_name_is_refused(self):
+        saved_settings.save(self.session, "Other")
+        before = saved_settings.load()
+        for name, words in (("other", "already have"), ("", "Type a name")):
+            where, _b = self.request("POST", self.url, action="rename",
+                                     name=name)
+            self.assertTrue(where.startswith(self.url))
+            self.assertIn(words, where)
+        self.assertEqual(saved_settings.load(), before)
+
+    def test_deleting_leaves_the_others(self):
+        other = saved_settings.save(self.session, "Other")
+        where, _b = self.request("POST", self.url, action="delete")
+        self.assertIn("Deleted the saved settings Strong", where)
+        self.assertEqual(saved_settings.load(), [other])
+        self.assertIn("do not exist any more", self.get(self.url)[0])
+        where, _b = self.request("POST", self.url, action="delete")
+        self.assertIn("deleted already", where)
+
+
 @unittest.skipUnless(support.real_orca_exe(), "OrcaSlicer not installed")
 class RealEngineTests(unittest.TestCase):
 
@@ -262,6 +392,36 @@ class RealEngineTests(unittest.TestCase):
         job = orca_engine.SliceJob(exe, second)
         job.wait(100)
         self.assertEqual(job.status, "done", job.report)
+
+    def test_an_open_project_becomes_like_a_new_one(self):
+        sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
+        exe = str(support.real_orca_exe())
+        printer = "Bambu Lab A1 mini 0.4 nozzle"
+        block = sandbox / "block.obj"
+        block.write_text(newjob._BLOCK_OBJ)
+        wanted = {"name": "Mine", "printer": printer,
+                  "process": "0.20mm Standard @BBL A1M",
+                  "filaments": ["SUNLU PLA+ @BBL A1M"],
+                  "bed_type": "Textured PEI Plate",
+                  "changes": {"wall_loops": "5"}}
+        # brim_type is in no preset: only the engine knows its default.
+        other = {"name": "Old", "printer": printer,
+                 "process": "0.16mm Optimal @BBL A1M",
+                 "filaments": ["Bambu PETG HF @BBL A1M"],
+                 "bed_type": "High Temp Plate",
+                 "changes": {"brim_type": "outer_only", "wall_loops": "5",
+                             "nozzle_temperature": ["251"]}}
+        paths = []
+        for saved in (wanted, other):
+            paths.append(sandbox / f"{saved['name']}.3mf")
+            newjob.create_from_presets(exe, printer, [block], paths[-1],
+                                       saved=saved)
+        session = ProjectSession(paths[1], slicer_exe=exe)
+        self.assertEqual(newjob.use_saved(session, exe, wanted), [])
+        session.save()
+        new = ProjectSession(paths[0], slicer_exe=exe)
+        self.assertEqual(session.settings, new.settings)
 
 
 if __name__ == "__main__":

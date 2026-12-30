@@ -29,7 +29,8 @@ from slicer_project import ProjectError, ProjectSession
 # Names and bookkeeping in a project, which the presets bring along.
 _NOT_SETTINGS = orca_presets.META_KEYS | {
     "different_settings_to_system", "inherits_group", "filament_ids",
-    "print_compatible_printers", ProjectSession.BED_TYPE_KEY}
+    "print_compatible_printers", ProjectSession.BED_TYPE_KEY,
+    *ProjectSession.PLACE_KEYS}
 
 
 def _path():
@@ -126,6 +127,33 @@ def save(session, name, replace=False):
     else:
         entries.append(entry)
     _store(entries)
+    return entry
+
+
+def rename(entry_id, name):
+    """Give an entry another name; returns (the old name, the entry)."""
+    name = " ".join(name.split())
+    entries = load()
+    entry = next((e for e in entries if e["id"] == entry_id), None)
+    if entry is None:
+        raise ProjectError("Those saved settings do not exist any more.")
+    if not name:
+        raise ProjectError("Type a name for the settings first.")
+    taken = find(entry["printer"], name)
+    if taken and taken["id"] != entry_id:
+        raise ProjectError(f"You already have saved settings called "
+                           f"{taken['name']} for this printer.")
+    old, entry["name"] = entry["name"], name
+    _store(entries)
+    return old, entry
+
+
+def delete(entry_id):
+    """Returns the deleted entry, or None when it was gone already."""
+    entries = load()
+    entry = next((e for e in entries if e["id"] == entry_id), None)
+    if entry:
+        _store([e for e in entries if e is not entry])
     return entry
 
 

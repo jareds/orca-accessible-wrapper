@@ -2482,6 +2482,76 @@ class ProjectSession:
         )
         return True
 
+    # Settings in a project that no preset has a say in: where the purge
+    # tower stands.
+    PLACE_KEYS = ("wipe_tower_x", "wipe_tower_y")
+
+    def stage_all_settings(self, model):
+        """Stage what makes this project's print settings those of another
+        project (model, a session) for the same printer, with as many
+        filaments. Staged settings and presets are replaced; everything that
+        belongs to the objects stays. Returns the settings that could not be
+        taken over."""
+        n = self.filament_count()
+        diff = self._staged_settings()[1]
+        replaced = set().union(*diff)
+        printer = model.settings.get("printer_settings_id")
+        before = self.pending
+        self.pending = [
+            c for c in before
+            if not (c["kind"] == "setting" and c["key"] not in self.PLACE_KEYS)
+            and not (c["kind"] == "preset"
+                     and (c["scope"], c["name"]) != ("machine", printer))]
+        try:
+            presets = [("process", None, self.settings.get(
+                            "print_settings_id"),
+                        model.settings["print_settings_id"])]
+            olds = self.settings.get("filament_settings_id") or []
+            presets += [("filament", i, olds[i] if i < len(olds) else "", new)
+                        for i, new in enumerate(
+                            model.settings["filament_settings_id"])]
+            for scope, i, old, new in presets:
+                if old == new:
+                    continue
+                self.stage_preset(scope, new, i)
+                # What only the old one sets has to go back too.
+                for name in (old, new):
+                    try:
+                        replaced.update(orca_presets.resolve_preset(
+                            self.slicer_exe, scope, name))
+                    except orca_presets.ProfileError:
+                        pass    # the old one can be gone from the library
+        except ProjectError:
+            self.pending = before
+            raise
+        now, own = self._staged_settings()
+        wanted = model._diff_slots(model.settings)
+        replaced |= set().union(*own, *wanted) | {self.BED_TYPE_KEY}
+        replaced -= orca_presets.META_KEYS | set(self.PLACE_KEYS) | {
+            "different_settings_to_system", "print_compatible_printers",
+            "inherits_group", "filament_ids"}
+        left_out = []
+        for key in sorted(replaced):
+            if key not in model.settings or key not in now:
+                if any(key in slot for slot in wanted + own):
+                    left_out.append(key)
+                continue
+            value, new = now[key], model.settings[key]
+            if value == new:
+                continue
+            if (isinstance(value, list) != isinstance(new, list)
+                    or isinstance(new, list) and len(new) != len(value)):
+                left_out.append(key)
+                continue
+            self.pending.append({
+                "kind": "setting", "key": key, "old": self.settings[key],
+                "new": new, "instead": value, "source": self.stage_source,
+                "slots": [i for i in range(n + 2) if key in wanted[i]],
+                "unit_confirmed": True, "saved_settings": True,
+                "label": ("Build plate type" if key == self.BED_TYPE_KEY
+                          else self.catalog.label_for(key))})
+        return left_out
+
     def discard_pending(self, index):
         """Drop one staged change; returns it, or None for a bad index."""
         if 0 <= index < len(self.pending):
@@ -3176,6 +3246,12 @@ class ProjectSession:
         if key in ("different_settings_to_system", self.BED_TYPE_KEY):
             # The bookkeeping itself, hands off; the build plate type
             # belongs to the project, not to any preset.
+            return
+        if "slots" in change:
+            # Known exactly; a value that went back to the preset's own is
+            # no longer registered.
+            for i, slot in enumerate(diff):
+                (slot.add if i in change["slots"] else slot.discard)(key)
             return
         scope = self.scope_of(key)
         if scope == "machine":
