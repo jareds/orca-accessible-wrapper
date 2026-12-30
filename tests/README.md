@@ -156,6 +156,11 @@ The checks against the real OrcaSlicer run when it is installed.
   exactly the values OrcaSlicer does. Its lists are in
   `orca_choices.json`; after a change of the OrcaSlicer version a test
   fails until `python scripts/read_orca_choices.py` has read them again.
+- **OrcaSlicer's explanations** (`test_orca_texts.py`): every setting a
+  person meets has a name of its own and an explanation, ours or
+  OrcaSlicer's. OrcaSlicer's are in `app/orca_texts.json`; after a change
+  of the OrcaSlicer version a test fails until
+  `python scripts/read_orca_texts.py` has read them again.
 - **The app window** (`test_appwindow.py`): the launcher the packaged
   program runs - the server answers only while the window is open
   and stops the moment it closes, a busy preferred port is skipped,

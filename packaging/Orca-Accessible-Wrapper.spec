@@ -28,6 +28,8 @@ from version import VERSION  # noqa: E402
 
 datas = [(str(p), "static") for p in sorted((APP / "static").iterdir())
          if p.is_file()]
+# What was read from OrcaSlicer's source code; it lies beside the modules.
+datas += [(str(p), ".") for p in sorted(APP.glob("orca_*.json"))]
 
 # STEP support (app\step_mesh.py): cascadio's compiled core and the
 # OpenCASCADE DLLs beside it, copied as FILES into the same two
@@ -45,6 +47,8 @@ if not any(p.endswith(".pyd") for p, _d in binaries):
 datas += [(str(p), "cascadio")
           for p in _cascadio.parent.glob("cascadio-*.dist-info/**/LICENSE*")
           if p.is_file()]
+# So does the licence of the explanations taken from OrcaSlicer.
+datas += [(str(APP / "orca_texts.LICENSE.txt"), ".")]
 
 a = Analysis(
     [str(APP / "orca_accessible_wrapper_window.py")],
