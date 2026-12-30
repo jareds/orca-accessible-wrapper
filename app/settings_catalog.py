@@ -4,8 +4,8 @@ Two jobs:
 
 1. The CURATED TABS: for the most-used settings, we know a friendly name,
    a one-line explanation, a unit, and the right control type (checkbox,
-   number field, dropdown with its options). These fill the Quality,
-   Strength, Support and Adhesion tabs.
+   number field, dropdown with its options). These fill the tabs, each
+   on the tab where OrcaSlicer has the setting.
 
 2. TYPE INFERENCE for the "All settings" view: every key in the project
    must be editable, including the ~500 we have no curated entry for.
@@ -19,6 +19,9 @@ A curated entry is skipped at render time if its key does not exist in
 the open project, so the catalog can never break on a different printer
 profile or slicer version.
 """
+
+import json
+from pathlib import Path
 
 # ------------------------------------------------------------ curated tabs
 
@@ -77,9 +80,6 @@ QUALITY = [
     ("only_one_wall_top", "Single wall on top surfaces",
      "Uses one wall on top layers so more area gets smooth infill.",
      None, "checkbox", None),
-    ("detect_thin_wall", "Detect thin walls",
-     "Prints walls thinner than a normal line where the model needs "
-     "them.", None, "checkbox", None),
     # The next five sit together on Bambu Studio's own Quality tab, in
     # this order (screenshot-verified 2026-08-26) - keep them together.
     ("only_one_wall_first_layer", "Only one wall on first layer",
@@ -99,6 +99,12 @@ QUALITY = [
      "The longest detour a travel move may take to avoid crossing a "
      "wall. 0 means no limit. A plain number is millimetres; add % for "
      "a percentage of the direct path.", "mm or %", "text", None),
+    ("thick_bridges", "Thick bridges",
+     "Prints bridges with thicker lines - more sag resistance, rougher "
+     "look.", None, "checkbox", None),
+    ("bridge_flow", "Bridge flow",
+     "How much plastic is pushed while bridging. Less means less sag.",
+     "ratio, 1 is normal", "number", None),
     ("xy_hole_compensation", "Hole size compensation",
      "Grows (positive) or shrinks (negative) holes in the X-Y plane.",
      "mm", "number", None),
@@ -127,6 +133,9 @@ STRENGTH = [
     ("wall_loops", "Wall count",
      "Number of outline walls around each layer. More walls, more "
      "strength.", "walls", "number", None),
+    ("detect_thin_wall", "Detect thin walls",
+     "Prints walls thinner than a normal line where the model needs "
+     "them.", None, "checkbox", None),
     ("top_shell_layers", "Top shell layers",
      "Solid layers closing the top of the model.", "layers", "number", None),
     ("bottom_shell_layers", "Bottom shell layers",
@@ -180,12 +189,6 @@ STRENGTH = [
     ("bottom_surface_pattern", "Bottom surface pattern",
      "Line pattern of the bottom layers.", None, "select",
      SURFACE_PATTERNS),
-    ("thick_bridges", "Thick bridges",
-     "Prints bridges with thicker lines - more sag resistance, rougher "
-     "look.", None, "checkbox", None),
-    ("bridge_flow", "Bridge flow",
-     "How much plastic is pushed while bridging. Less means less sag.",
-     "ratio, 1 is normal", "number", None),
     ("minimum_sparse_infill_area", "Minimum infill area",
      "Areas smaller than this become solid instead of sparse infill.",
      "square mm", "number", None),
@@ -331,11 +334,6 @@ ADHESION = [
      "How far the raft extends beyond the model.", "mm", "number", None),
 ]
 
-# Bambu Studio's "Others" process tab. spiral_mode's placement here is
-# screenshot-verified via the 2026-08-27 tab-audit note; the remaining
-# placements follow Studio's grouping by name (Special mode / Fuzzy skin
-# / G-code output) and are DOCUMENTED GUESSES until the tab audit
-# confirms them with Edis or screenshots.
 OTHERS = [
     ("print_sequence", "Print sequence",
      "By layer prints everything together; by object finishes one whole "
@@ -457,6 +455,8 @@ TABS = [
     ("support", "Support", SUPPORT),
     ("speed", "Speed", SPEED),
     ("adhesion", "Adhesion", ADHESION),
+    # What matters most of it has its own page, Flushing and prime tower.
+    ("multimaterial", "Multimaterial", []),
     ("others", "Others", OTHERS),
 ]
 
@@ -527,22 +527,40 @@ def label_for(key):
     return entry[1] if entry else key
 
 
-# --------------------------------------------------- tab topic classifier
+# ------------------------------------------------- which tab a setting is on
 
-# Every curated tab also lists ALL remaining settings of its topic (as
-# links to their edit pages), so nothing is hidden behind the curated
-# selection. This classifier assigns a process-scope key to a tab by
-# name. Order matters: speed words are checked before strength words so
-# sparse_infill_speed lands on Speed, not Strength.
+# Every curated tab also lists ALL its remaining settings (as links to
+# their edit pages), so nothing is hidden behind the curated selection.
+# They are on the tab and under the heading where OrcaSlicer has them:
+# {tab: {group: [setting, ...]}}, read from OrcaSlicer's source code by
+# scripts/read_orca_tabs.py.
+ORCA_TABS = json.loads(
+    Path(__file__).with_name("orca_tabs.json")
+    .read_text(encoding="utf-8"))["tabs"]
+
+# The one difference: these groups, spread over OrcaSlicer's Support and
+# Others tabs, are together on our Adhesion tab.
+_ADHESION_GROUPS = ("Brim", "Skirt", "Raft")
+
+# setting -> (tab, OrcaSlicer's heading), in OrcaSlicer's order.
+_ORCA_PLACES = {
+    key: ("adhesion" if group in _ADHESION_GROUPS else tab.lower(), group)
+    for tab, groups in ORCA_TABS.items()
+    for group, keys in groups.items() for key in keys}
+_ORCA_ORDER = {key: i for i, key in enumerate(_ORCA_PLACES)}
+
+# A setting that OrcaSlicer stores and does not show in its window is
+# assigned by its name. Order matters: speed words are checked before
+# strength words so initial_layer_fan_speed lands on Speed, not Quality.
 
 _TOPIC_RULES = [
-    # Others is checked first: its topics (fuzzy skin, spiral vase,
-    # timelapse, flushing, prime tower, G-code output) use words the
-    # broader quality/strength needles would otherwise claim.
+    # These two are checked first: their topics use words the broader
+    # quality/strength needles would otherwise claim.
+    ("multimaterial", ("flush_", "prime_tower", "prime_volume",
+                       "wipe_tower")),
     ("others", ("fuzzy", "spiral", "timelapse", "exclude_object",
                 "gcode_add_line_number", "print_sequence", "print_order",
-                "slicing_mode", "flush_", "prime_tower", "prime_volume",
-                "wipe_tower")),
+                "slicing_mode")),
     ("speed", ("_speed", "speed_", "_acceleration", "acceleration_",
                "_jerk", "jerk_", "slowdown", "slow_down")),
     ("support", ("support", "tree_", "raft_", "bridge_no_",
@@ -560,15 +578,13 @@ _TOPIC_RULES = [
 ]
 
 
-# Keys the needle rules would misfile, pinned to the tab Bambu Studio's
-# own GUI shows them on (verified against the real GUI, 2026-08-26).
-# E.g. smooth_speed_discontinuity_area contains "_speed" but lives on
-# Studio's Quality tab, not Speed.
+# Settings that only Bambu Studio has and the needle rules would misfile,
+# pinned to the tab its own GUI shows them on (verified against the real
+# GUI, 2026-08-26). E.g. smooth_speed_discontinuity_area contains "_speed"
+# but lives on Studio's Quality tab, not Speed.
 _TOPIC_OVERRIDES = {
     "smooth_speed_discontinuity_area": "quality",
     "smooth_coefficient": "quality",
-    "reduce_crossing_wall": "quality",
-    "max_travel_detour_distance": "quality",
     "avoid_crossing_wall_includes_support": "quality",
 }
 
@@ -599,6 +615,8 @@ MM_OR_PERCENT_KEYS = {"max_travel_detour_distance"}
 
 def tab_for(key):
     """Which curated tab a process-scope key belongs on, or None."""
+    if key in _ORCA_PLACES:
+        return _ORCA_PLACES[key][0]
     if key in _TOPIC_OVERRIDES:
         return _TOPIC_OVERRIDES[key]
     for tab_id, needles in _TOPIC_RULES:
@@ -606,6 +624,21 @@ def tab_for(key):
             if needle in key:
                 return tab_id
     return None
+
+
+def is_print_setting(key):
+    """Whether OrcaSlicer has the key in its print settings window."""
+    return key in _ORCA_PLACES
+
+
+def by_group(keys):
+    """[(OrcaSlicer's heading or None, [key, ...]), ...] in the order of
+    OrcaSlicer's window; what it does not show there comes last."""
+    groups = {}
+    for key in sorted(keys, key=lambda k: (_ORCA_ORDER.get(k, 9999), k)):
+        _tab, group = _ORCA_PLACES.get(key, (None, None))
+        groups.setdefault(group, []).append(key)
+    return list(groups.items())
 
 
 # The build plate types OrcaSlicer's engine honours, as (curr_bed_type

@@ -37,6 +37,7 @@ EDITOR_TABS = [
     ("support", "Support"),
     ("speed", "Speed"),
     ("adhesion", "Adhesion"),
+    ("multimaterial", "Multimaterial"),
     ("others", "Others"),
     ("filaments", "Filaments"),
     ("presets", "Printer and presets"),
@@ -414,6 +415,9 @@ TOUR_TABS = {
               "usually prettier; the defaults are safe."),
     "adhesion": ("Brim, skirt and raft - how the first layer holds the "
                  "plate."),
+    "multimaterial": ("The prime tower, flushing and which filament prints "
+                      "walls, infill or surfaces - for prints with more "
+                      "than one filament."),
     "others": ("Print sequence, spiral vase, timelapse, fuzzy skin and "
                "other less common settings."),
     "filaments": ("Which filament prints each object (numbered as in "
@@ -898,7 +902,8 @@ def _bed_type_row(session):
 
 
 def render_curated_tab(session, tab_id, entries, msg=None):
-    """Quality / Strength / Support / Adhesion: a form of curated settings."""
+    """A tab of print settings: a form of the curated ones, then links to
+    the rest."""
     rows = []
     for key, label, help_text, unit, control, options in entries:
         if key not in session.settings:
@@ -933,16 +938,29 @@ def render_curated_tab(session, tab_id, entries, msg=None):
 </div>""")
     if tab_id == "adhesion":
         rows.insert(0, _bed_type_row(session))
-    inner = f"""
+    form = f"""
 <form method="post" action="/project/{tab_id}">
   {''.join(rows)}
   <button class="primary" id="btn-apply-{esc(tab_id)}">Apply changes on
   this tab</button>
   <p class="hint">Applying stages your edits for review; nothing is
   written to the file until you press Save all changes.</p>
-</form>
+</form>""" if rows else ""
+    if tab_id == "multimaterial":
+        form += _flushing_link(session)
+    inner = f"""{form}
 {_more_settings(session, tab_id)}"""
     return _editor_page(session, tab_id, inner, msg=msg)
+
+
+def _flushing_link(session):
+    """The way to the flushing and prime tower page, if there is one."""
+    if session.catalog.FLUSH_MATRIX_KEY not in session.settings:
+        return ""
+    return ('<h3>Flushing and prime tower</h3>'
+            '<p><a class="button" href="/project/flushing">Flushing '
+            "volumes and prime tower - how much is purged at each "
+            "filament change, and where the waste goes</a></p>")
 
 
 def _more_settings(session, tab_id):
@@ -961,12 +979,16 @@ def _more_settings(session, tab_id):
     ]
     if not keys:
         return ""
-    rows = "".join(_setting_link(session, key) for key in keys)
+    groups = "".join(
+        f"<h4>{esc(group or 'Not shown in OrcaSlicer')} ({len(members)})</h4>"
+        '<ul class="plain-list">'
+        + "".join(_setting_link(session, key) for key in members) + "</ul>"
+        for group, members in session.catalog.by_group(keys))
     return f"""
 <h3>All other {esc(tab_name)} settings ({len(keys)})</h3>
-<p class="hint">Everything else in this category. Each opens its own
-edit page.</p>
-<ul class="plain-list">{rows}</ul>"""
+<p class="hint">Everything else on this tab, under the headings
+OrcaSlicer uses. Each opens its own edit page.</p>
+{groups}"""
 
 
 def _object_filament_html(session):
@@ -1115,14 +1137,6 @@ reliably respects.</p>
 own edit page with one field per filament.</p>
 <ul class="plain-list">{rows}</ul>"""
 
-    flushing_link = ""
-    if session.catalog.FLUSH_MATRIX_KEY in session.settings:
-        flushing_link = (
-            '<h3>Flushing and prime tower</h3>'
-            '<p><a class="button" href="/project/flushing">Flushing '
-            "volumes and prime tower - how much is purged at each "
-            "filament change, and where the waste goes</a></p>")
-
     inner = f"""
 <form method="post" action="/project/filaments">
   {obj_html}
@@ -1133,7 +1147,7 @@ own edit page with one field per filament.</p>
   <p class="hint">Applying stages your edits for review; nothing is
   written until you press Save all changes.</p>
 </form>
-{flushing_link}
+{_flushing_link(session)}
 {more_html}"""
     return _editor_page(session, "filaments", inner, msg=msg)
 

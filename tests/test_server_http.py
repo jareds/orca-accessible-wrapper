@@ -269,6 +269,7 @@ class EndToEndTests(unittest.TestCase):
             "support": "Enable supports",
             "speed": "Outer wall speed",
             "adhesion": "Brim",
+            "multimaterial": "Flushing and prime tower",
             "others": "Fuzzy skin",
             "filaments": "Nozzle temperature",
             "presets": "Bambu Lab H2C 0.4 nozzle",

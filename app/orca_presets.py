@@ -40,6 +40,7 @@ from pathlib import Path
 
 import orca_opc
 import orca_program
+import settings_catalog
 
 SCOPES = ("process", "filament", "machine")
 # The manufacturer-neutral filaments ("Generic PLA @System").
@@ -534,6 +535,8 @@ def scope_of(slicer_exe, key):
         scopes = _learned_scopes(str(slicer_exe))
         if key in scopes:
             return scopes[key]
+    if settings_catalog.is_print_setting(key):
+        return "process"
     for prefix in _FALLBACK_FILAMENT_PREFIXES:
         if key.startswith(prefix):
             return "filament"
