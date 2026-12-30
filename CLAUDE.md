@@ -11,9 +11,10 @@ The rules for all work here are in CONTRIBUTING.md:
   with a priority label.
 - Commit, push or open a pull request only when asked. One branch and
   one pull request per change, from an up-to-date `main`.
-- Run one test module with
-  `PYTHONPATH=tests .venv/bin/python -m unittest tests.test_name`
-  (Linux). Run the whole suite before a pull request.
+- Use mise for every tool: `mise run <task>` if there is a task
+  (`mise tasks` lists them), otherwise `mise exec -- <command>`.
+  One test module: `mise run test:one tests.test_name`. Run the whole
+  suite before a pull request.
 - Check claims about OrcaSlicer against the real program that
   `mise run bootstrap` installs, or its source code for that version.
 - Say what was not checked. Claude cannot listen to a screen reader,
