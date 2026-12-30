@@ -11,6 +11,9 @@ work invisibly, and the result comes back as a plain-language report.
   into the working directory, but on Linux only. On Windows the exit
   code stands for the same reason (EXIT_REASONS). Without either, the
   log's last meaningful line is quoted.
+- OrcaSlicer's warnings are in the log file it is asked to write
+  (ENGINE_LOG_NAME). result.json has only some of them, and only on
+  Linux. Read from src/OrcaSlicer.cpp of 2.5.4 and tried on Linux.
 - The report's numbers live INSIDE the produced .gcode.3mf:
   Metadata/slice_info.config carries, per plate, prediction (seconds),
   weight (grams), one <filament> per slot with used_g, the object
@@ -43,12 +46,15 @@ TIMEOUT_S = 60 * 60
 KEEP_RUNS = 10
 RESULT_NAME = "result.json"
 CLI_LOG_NAME = "cli-output.txt"
+ENGINE_LOG_NAME = "orcaslicer-log.txt"
 
 
 def build_command(exe, project_path, plate, out_name):
     """The command line (its own function so tests can stand in a
     fake). plate 0 = all plates, N = that plate only."""
-    return [str(exe), "--slice", str(plate),
+    # Level 2 is errors and warnings.
+    return [str(exe), "--debug", "2", "--logfile", ENGINE_LOG_NAME,
+            "--slice", str(plate),
             "--export-3mf", out_name, str(project_path)]
 
 
@@ -187,13 +193,22 @@ class SliceJob:
                     "The engine produced a file whose slice "
                     f"information could not be read ({e})."))
             report["out_dir"] = str(self.out_dir)
+            report["warnings"] += self._engine_warnings()
             self._finish("done" if report["ok"] else "failed", report)
             return
         problem = failure_reason(self.out_dir / RESULT_NAME,
                                  self.out_dir / CLI_LOG_NAME, rc)
         report = _failure_report(rc, problem)
         report["out_dir"] = str(self.out_dir)
+        report["warnings"] = self._engine_warnings()
         self._finish("failed", report)
+
+    def _engine_warnings(self):
+        # A plate sliced alone from a copy is plate 1 to the engine; the
+        # user knows it by the number they chose.
+        return engine_warnings(self.out_dir / ENGINE_LOG_NAME,
+                               self.out_dir / CLI_LOG_NAME,
+                               self.plate or None)
 
     def wait(self, timeout=None):
         """Block until the job's thread has ended (used after cancel)."""
@@ -351,6 +366,45 @@ def failure_reason(result_path, log_path, rc):
     return ("The engine stopped without an error message "
             + (f"(exit code {rc}). " if rc is not None else ". ")
             + "Its captured output is kept with the run.")
+
+
+# How OrcaSlicer 2.5.4 writes its warnings. A text can go on over more
+# lines; the log does not mark where it ends. Only the texts about things
+# too close together do so without an end mark.
+_WARNINGS = re.compile(
+    r"^got warnings: (?P<check>[^\n]*(?:\n[^\n]*(?:too close to|"
+    r"Prime tower is)[^\n]*)*)"
+    r"|^plate (?P<plate>\d+): found NON_CRITICAL slicing warnings: "
+    r"(?P<mild>[^\n]*)"
+    r"|^plate (?P<plate2>\d+): found slicing warnings: "
+    r"(?P<grave>.*?), no_check=", re.M | re.S)
+_REPLACED = re.compile(
+    r'^warning: .*: value "(?P<old>.*)" for (?P<key>\w+) is not valid, '
+    r'using "(?P<new>.*)" instead', re.M)
+
+
+def engine_warnings(engine_log, cli_log, plate=None):
+    """What OrcaSlicer warned about, in its own words, each once.
+
+    plate: the number to say instead of the engine's own."""
+    def text_of(path):
+        try:
+            return path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+
+    found = [f'The value "{m["old"]}" of the setting {m["key"]} is not '
+             f'valid. OrcaSlicer used "{m["new"]}" instead.'
+             for m in _REPLACED.finditer(text_of(cli_log))]
+    for m in _WARNINGS.finditer(text_of(engine_log)):
+        if m["check"] is not None:
+            found += [s.strip() for s in m["check"].splitlines()]
+            continue
+        words = " ".join((m["mild"] or m["grave"] or "").split())
+        if words:
+            found.append(f"Plate {plate or m['plate'] or m['plate2']}: "
+                         f"{words}")
+    return [w for w in dict.fromkeys(found) if w]
 
 
 def _failure_report(rc, problem):

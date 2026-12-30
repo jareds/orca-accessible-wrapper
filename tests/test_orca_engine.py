@@ -20,6 +20,7 @@ import zipfile
 import support
 import newjob
 import orca_engine
+import webui
 from slicer_project import ProjectSession
 
 
@@ -88,6 +89,46 @@ class DriverTests(unittest.TestCase):
                          self.project.parent / "sliced")
         self.assertFalse(folder.exists(), "the temporary copy is gone")
         self.assertTrue(self.project.is_file(), "the project stays")
+
+    def test_the_engines_warnings_are_in_the_report(self):
+        job = self._job("warn", plate=3, engine_plate=1)
+        job.wait(30)
+        self.assertEqual(job.status, "done")
+        self.assertEqual(job.report["warnings"], [
+            "The bed is <too> warm.",
+            "Plate 3: It seems object tee.stl has a floating cantilever."])
+        html = webui.render_slice_report(ProjectSession(self.project), job)
+        self.assertIn(", with 2 warnings.</p>", html)
+        self.assertIn('<h2 id="warnings">Warnings from OrcaSlicer</h2>', html)
+        self.assertIn("<li>The bed is &lt;too&gt; warm.</li>", html)
+
+    def test_no_warnings_no_heading(self):
+        job = self._job("success")
+        job.wait(30)
+        self.assertEqual(job.report["warnings"], [])
+        self.assertNotIn("arnings", webui.render_slice_report(
+            ProjectSession(self.project), job).partition("<main")[2])
+
+    def test_every_way_orcaslicer_writes_a_warning(self):
+        log, cli = self.sandbox / "log.txt", self.sandbox / "cli.txt"
+        log.write_text(
+            "got warnings: a.stl is too close to others, and collisions may "
+            "be caused.\nb.stl is too close to others, and collisions may be "
+            "caused.\nno filament colors found in projects\n"
+            "got warnings: Same.\ngot warnings: Same.\n"
+            "plate 2: found slicing warnings: The object has empty layers.\n"
+            "Object: c.stl, no_check=0\n", encoding="utf-8")
+        cli.write_text('warning: p.3mf: value "x" for seam_position is not '
+                       'valid, using "aligned" instead\n', encoding="utf-8")
+        self.assertEqual(orca_engine.engine_warnings(log, cli), [
+            'The value "x" of the setting seam_position is not valid. '
+            'OrcaSlicer used "aligned" instead.',
+            "a.stl is too close to others, and collisions may be caused.",
+            "b.stl is too close to others, and collisions may be caused.",
+            "Same.",
+            "Plate 2: The object has empty layers. Object: c.stl"])
+        self.assertEqual(orca_engine.engine_warnings(
+            self.sandbox / "none", self.sandbox / "none"), [])
 
     def test_failure_quotes_the_engines_own_message(self):
         job = self._job("fail")
@@ -264,6 +305,43 @@ class RealEngineIntegrationTests(unittest.TestCase):
         self.assertGreater(len(moves["100%", "grid"]), 100)
         self.assertTrue(moves["100%", "grid"] == moves["100%", "gyroid"])
         self.assertFalse(moves["50%", "grid"] == moves["50%", "gyroid"])
+
+    def test_the_real_warnings_are_found(self):
+        """A plate on a post needs supports, which OrcaSlicer says while
+        slicing; precise walls need another wall order, which it says
+        before. On Windows too, where it writes no result.json."""
+        sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
+        exe = support.real_orca_exe()
+        faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6),
+                 (0, 2, 6, 4), (1, 5, 7, 3)]
+        triangles = []
+        for low, high in (((15, 15, 0), (25, 25, 15)),
+                          ((0, 0, 15), (40, 40, 20))):
+            corner = [(x, y, z) for x in (low[0], high[0])
+                      for y in (low[1], high[1]) for z in (low[2], high[2])]
+            for a, b, c, d in faces:
+                triangles += [(corner[a], corner[b], corner[c]),
+                              (corner[a], corner[c], corner[d])]
+        model = sandbox / "table.stl"
+        model.write_bytes(
+            bytes(80) + struct.pack("<I", len(triangles)) + b"".join(
+                struct.pack("<12fH", 0, 0, 0, *a, *b, *c, 0)
+                for a, b, c in triangles))
+        project = sandbox / "table.3mf"
+        newjob.create_from_presets(exe, "Bambu Lab A1 mini 0.4 nozzle",
+                                   [model], project)
+        session = ProjectSession(project)
+        session.stage_setting("enable_support", "0")
+        session.stage_setting("precise_outer_wall", "1")
+        session.stage_setting("wall_sequence", "outer wall/inner wall")
+        session.save()
+        job = orca_engine.SliceJob(exe, project)
+        job.wait(600)
+        self.assertEqual(job.status, "done", msg=str(job.report))
+        said = "\n".join(job.report["warnings"])
+        self.assertIn("Plate 1: It seems object table.stl has", said)
+        self.assertIn("The precise wall option will be ignored", said)
 
     def test_a_project_of_a_newer_bambu_studio_is_refused_in_words(self):
         sandbox = support.make_sandbox()
