@@ -120,7 +120,14 @@ static t_config_enum_values s_keys_map_Side {
     def = this->add("c", coEnums);
     def->enum_keys_map = &ConfigOptionEnum<Side>::get_enum_values();
     def = this->add("d", coFloat);
-"""), {"a": {"x": "The X", "y": "The Y"}, "b": {"x": "The X", "y": "The Y"},
+    auto add_belt_remap = [this](const char *key) {
+        auto def = this->add(key, coEnum);
+        def->enum_values  = {"pos", "neg"};
+        def->enum_labels  = {L("+X"), L("-X")};
+    };
+    add_belt_remap("e", L("Remap"));
+"""), {"e": {"pos": "+X", "neg": "-X"},
+       "a": {"x": "The X", "y": "The Y"}, "b": {"x": "The X", "y": "The Y"},
        "c": {"left": "left", "right": "right"}})
 
 

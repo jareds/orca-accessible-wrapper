@@ -41,6 +41,12 @@ def read(source):
                 r"t_config_enum_values\s+s_keys_map_(\w+)\s*=?\s*\{(.*?)\n\};",
                 source, re.S)}
     found, variables = {}, {}
+    # Three settings of belt printers are defined by a helper of their own.
+    helper = re.search(r"auto add_belt_remap = .*?enum_values\s*=\s*\{(.*?)\}"
+                       r".*?enum_labels\s*=\s*\{(.*?)\};", source, re.S)
+    for key in re.findall(r'\badd_belt_remap\(\s*"(\w+)"', source):
+        found[key] = dict(zip(*(re.findall(r'"([^"]*)"', part)
+                                for part in helper.groups())))
     adds = list(ADD.finditer(source))
     for add, following in zip(adds, adds[1:] + [None]):
         variable, key, kind = add.groups()

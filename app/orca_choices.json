@@ -184,6 +184,39 @@
    "repetier": "Repetier",
    "marlin2": "Marlin 2"
   },
+  "gcode_remap_x": {
+   "pos_x": "+X",
+   "pos_y": "+Y",
+   "pos_z": "+Z",
+   "neg_x": "-X",
+   "neg_y": "-Y",
+   "neg_z": "-Z",
+   "rev_x": "Rev X",
+   "rev_y": "Rev Y",
+   "rev_z": "Rev Z"
+  },
+  "gcode_remap_y": {
+   "pos_x": "+X",
+   "pos_y": "+Y",
+   "pos_z": "+Z",
+   "neg_x": "-X",
+   "neg_y": "-Y",
+   "neg_z": "-Z",
+   "rev_x": "Rev X",
+   "rev_y": "Rev Y",
+   "rev_z": "Rev Z"
+  },
+  "gcode_remap_z": {
+   "pos_x": "+X",
+   "pos_y": "+Y",
+   "pos_z": "+Z",
+   "neg_x": "-X",
+   "neg_y": "-Y",
+   "neg_z": "-Z",
+   "rev_x": "Rev X",
+   "rev_y": "Rev Y",
+   "rev_z": "Rev Z"
+  },
   "host_type": {
    "prusalink": "PrusaLink",
    "prusaconnect": "PrusaConnect",
