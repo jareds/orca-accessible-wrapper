@@ -2742,6 +2742,16 @@ by itself and opens the project when it is built.</p>
     return page("Building the project", body, msg=msg)
 
 
+def _engine_warnings_html(warnings):
+    """OrcaSlicer's warnings on the slice report, under their own heading."""
+    if not warnings:
+        return ""
+    items = "".join(f"<li>{esc(w)}</li>" for w in warnings)
+    return f"""
+<h2 id="warnings">Warnings from OrcaSlicer</h2>
+<ul class="warnings">{items}</ul>"""
+
+
 def render_slice_report(session, job, msg=None, plates=()):
     """The slice report - the headline feature no other slicer has.
 
@@ -2782,6 +2792,7 @@ message: <strong>{esc(str(problem))}</strong></p>
 <p>The project file is untouched - nothing was changed by trying.
 Fix what the message points at (the Placement tab for off-plate
 objects, the Filaments tab for filament problems) and slice again.</p>
+{_engine_warnings_html(r.get("warnings"))}
 <p>The engine's captured output is kept in {esc(str(where))} and the
 attempt is recorded on the <a href="/diagnostics">Diagnostics
 page</a>.</p>
@@ -2823,9 +2834,9 @@ page</a>.</p>
                  if cost_known and total_cost > 0 and len(fil_lines) > 1
                  else "")
 
-    warnings_html = "".join(
-        f'<p class="unsaved-note">Slicer warning: {esc(w)}</p>'
-        for w in r["warnings"])
+    count = len(r["warnings"])
+    with_warnings = (f", with {count} warning{'s' if count != 1 else ''}"
+                     if count else "")
 
     plate_sections = []
     for plate in r["plates"]:
@@ -2869,8 +2880,9 @@ their software use this kind of file.</p>""")
     body = f"""
 <h1>Sliced and ready to print</h1>
 <p>{esc(session.path.name)} sliced without errors, in
-{orca_engine.friendly_duration(job.elapsed())}.</p>
-{warnings_html}
+{orca_engine.friendly_duration(job.elapsed())}{with_warnings}.</p>
+{_engine_warnings_html(r["warnings"])}
+{'<h2>Time and filament</h2>' if count else ''}
 <ul class="summary">
   <li>Estimated print time:
       {orca_engine.friendly_duration(r['total_time_s'])}</li>

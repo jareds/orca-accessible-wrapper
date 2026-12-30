@@ -174,6 +174,14 @@ if behaviour == "fail":
     sys.exit(127)
 if behaviour == "crash":
     sys.exit(139)
+if behaviour == "warn":
+    # The log file of OrcaSlicer 2.5.4, with the lines around the warnings.
+    with open("orcaslicer-log.txt", "w") as f:
+        f.write("cli mode, Current OrcaSlicer Version 2.5.4\n"
+                "got warnings: The bed is <too> warm.\n"
+                "plate 1: found NON_CRITICAL slicing warnings: It seems "
+                "object tee.stl has a floating cantilever.\n"
+                "OpenGL context unavailable; skip thumbnail generating\n")
 if behaviour == "refuse":
     # OrcaSlicer 2.5.4 given a project of a newer Bambu Studio.
     with open("result.json", "w") as f:
