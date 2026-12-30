@@ -28,6 +28,9 @@ Routes:
   GET/POST /project/setting/<key>   one setting's edit page
   POST /project/discard     drop one staged change
   GET/POST /project/save-settings   keep the settings under a name
+  POST /project/use-settings   stage saved settings on the open project
+  GET  /saved-settings      the saved settings, to rename or delete
+  GET/POST /saved-settings/<id>   one of them
   POST /project/save        write the file (backup + verify)
   GET  /project/slice       the Slice page: warnings and Slice now
   POST /project/slice       start a headless slice of the saved file
@@ -348,6 +351,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["printers"]:
             return self._get_printers(config)
 
+        if parts[0] == "saved-settings":
+            return self._get_saved_settings(parts)
+
         if parts == ["start"]:
             return self._get_start(config)
 
@@ -648,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_setup(config, field)
         if parts == ["printers"]:
             return self._post_printers(config, field)
+        if parts[0] == "saved-settings" and len(parts) == 2:
+            return self._post_saved_settings(parts[1], field)
         if parts == ["tour", "done"]:
             config["tour_seen"] = True
             config_store.save(config)
@@ -796,6 +804,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_presets(session, field)
         if parts[1] == "save-settings":
             return self._post_save_settings(session, config, field)
+        if parts[1] == "use-settings":
+            return self._post_use_settings(session, config, field)
         if parts[1] == "placement":
             return self._post_placement(session, form, field)
         if parts[1] == "layers":
@@ -1035,6 +1045,69 @@ class Handler(BaseHTTPRequestHandler):
             f"Saved the settings as {entry['name']}. The Start page offers "
             f"them for {entry['printer']}."))
 
+    def _post_use_settings(self, session, config, field):
+        back = "/project/presets"
+        try:
+            saved = saved_settings.by_id(field("saved"))
+            if saved is None:
+                return self._redirect(back, msg=(
+                    "Those saved settings do not exist any more. Choose "
+                    "again." if field("saved") else
+                    "Choose saved settings first."))
+            left_out = newjob.use_saved(session, config.get("slicer_exe"),
+                                        saved)
+        except ProjectError as e:
+            return self._redirect(back, msg=f"Problem: {e}")
+        n = len(session.pending)
+        diagnostics.log(f"Saved settings {saved['name']} staged on "
+                        f"{session.path.name}: {n} changes waiting"
+                        + (f"; left out {', '.join(left_out)}"
+                           if left_out else ""))
+        note = ("" if not left_out else
+                " These could not be used, because the project does not have "
+                "them in this form: " + ", ".join(
+                    map(settings_catalog.label_for, left_out)) + ".")
+        if not n:
+            return self._redirect(back, msg=(
+                f"This project has the settings {saved['name']} already."
+                + note))
+        return self._redirect("/project/review", msg=(
+            f"The saved settings {saved['name']} are ready to be used. "
+            f"{n} change{'s are' if n != 1 else ' is'} waiting below; "
+            "nothing is saved until you press Save all changes." + note))
+
+    def _get_saved_settings(self, parts):
+        msg = self._msg()
+        try:
+            saved = saved_settings.load()
+        except ProjectError as e:
+            return self._send_html(webui.render_saved_settings(
+                [], msg=f"Problem: {e}"))
+        if len(parts) == 1:
+            return self._send_html(webui.render_saved_settings(saved, msg=msg))
+        entry = next((e for e in saved if e["id"] == parts[1]), None)
+        if entry is None:
+            return self._redirect("/saved-settings", msg=(
+                "Those saved settings do not exist any more."))
+        return self._send_html(webui.render_saved_entry(entry, msg=msg))
+
+    def _post_saved_settings(self, entry_id, field):
+        try:
+            if field("action") == "delete":
+                entry = saved_settings.delete(entry_id)
+                msg = (f"Deleted the saved settings {entry['name']}."
+                       if entry else
+                       "Those saved settings were deleted already.")
+            else:
+                old, entry = saved_settings.rename(entry_id, field("name"))
+                msg = f"Renamed {old} to {entry['name']}."
+        except ProjectError as e:
+            return self._redirect(
+                f"/saved-settings/{urllib.parse.quote(entry_id, safe='')}",
+                msg=f"Problem: {e}")
+        diagnostics.log(msg)
+        return self._redirect("/saved-settings", msg=msg)
+
     def _post_new_job(self, config, field):
         """Create a project from model files (see newjob.py): on
         OrcaSlicer's own presets for the chosen printer, or on settings the
@@ -1210,7 +1283,13 @@ class Handler(BaseHTTPRequestHandler):
             if name and name not in mach_opts:
                 mach_opts.append(name)
 
+        try:
+            saved = [e for e in saved_settings.load()
+                     if e["printer"] == printer]
+        except ProjectError:
+            saved = []      # said where they are saved and on the Start page
         return {
+            "saved": saved,
             "process": full["process"],
             "filament_options": fil_opts,
             "filament_matches": (match_names(full["filament"],
@@ -1887,6 +1966,8 @@ class Handler(BaseHTTPRequestHandler):
             return rt if rt.startswith("/project/") else None
         if parts[1] in ("setting", "object") and len(parts) == 3:
             return f"/project/{parts[1]}/{parts[2]}"
+        if parts[1] == "use-settings":
+            return "/project/presets"
         pages = {tab_id for tab_id, _name, _entries in tabs}
         pages |= {"filaments", "flushing", "presets", "placement",
                   "layers"}

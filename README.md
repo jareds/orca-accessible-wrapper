@@ -161,6 +161,7 @@ be changed later under **Settings** and **Printers**.
    an open project, go to **Printer and presets** and choose **Save these
    settings under a name**. Your saved settings are then listed with the
    printers, and each choice says which filament and build plate it gives.
+   The same tab uses them in a project that is open already.
    A large model can take a while, and the page keeps telling you the time.
 
    Or **Open a project file** you saved earlier.

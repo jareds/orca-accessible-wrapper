@@ -638,6 +638,8 @@ def render_start(printers, last="", msg=None, server=False, saved=(),
 <p class="hint">To have settings of your own here, open a project that has
 them, go to its Printer and presets tab and choose Save these settings
 under a name.</p>
+{'<p><a href="/saved-settings">Rename or delete saved settings</a></p>'
+ if saved else ""}
 <p><a href="/printers">Add another printer</a></p>
 <h2>The model files</h2>
 <p>Give Orca-Accessible-Wrapper your model (one or more STL, STEP or OBJ
@@ -1519,6 +1521,7 @@ used.</p>
   written until you press Save all changes.</p>
 </form>
 <h3>Your saved settings</h3>
+{_use_settings_html(view.get("saved"))}
 <p>Keep the settings of this project under a name, to start other projects
 with them.</p>
 <p><a class="button" id="save-settings" href="/project/save-settings">Save
@@ -1529,6 +1532,87 @@ these settings under a name</a></p>
 {_search_form("/project/presets", "printer_search",
               "Search the full printer list", "")}"""
     return _editor_page(session, "presets", inner, msg=msg)
+
+
+def _own_settings_html(session):
+    """The objects with settings of their own and which these are, or ""."""
+    label = session.catalog.label_for
+    rows = "".join(
+        f"<li>{esc(o['name'])}: "
+        + esc(", ".join(label(key) for key in overrides)) + "</li>"
+        for o in session.objects()
+        if (overrides := session.effective_object_overrides(o["id"])))
+    return f"<ul>{rows}</ul>" if rows else ""
+
+
+def _use_settings_html(saved):
+    """The saved settings for this project's printer, to use here."""
+    if not saved:
+        return ""
+    rows = "".join(
+        '<label class="radio-row"><input type="radio" name="saved" '
+        f'value="{esc(e["id"])}" aria-describedby="saved-{i}" required> '
+        f'{esc(e["name"])}</label><p class="hint" id="saved-{i}">'
+        + esc(settings_words(e["process"], e["filaments"], e.get("bed_type")))
+        + "</p>" for i, e in enumerate(saved))
+    return f"""
+<form method="post" action="/project/use-settings">
+<fieldset>
+  <legend>Which saved settings should this project use?</legend>
+  {rows}
+</fieldset>
+<p class="hint">They replace all print settings of this project. Objects keep
+settings of their own. You see every change on the Review page before anything
+is saved.</p>
+<button id="btn-use-settings">Use these settings in this project</button>
+</form>
+<p><a href="/saved-settings">Rename or delete saved settings</a></p>"""
+
+
+def render_saved_settings(saved, msg=None):
+    """Every entry, by printer, each leading to its own page."""
+    printers = sorted({e["printer"] for e in saved})
+    lists = "".join(
+        f"<h2>{esc(printer)}</h2><ul>" + "".join(
+            f'<li><a href="/saved-settings/{esc(e["id"])}">{esc(e["name"])}'
+            "</a>: " + esc(settings_words(
+                e["process"], e["filaments"], e.get("bed_type"))) + "</li>"
+            for e in saved if e["printer"] == printer) + "</ul>"
+        for printer in printers)
+    body = f"""
+<h1>Your saved settings</h1>
+{"<p>Choose one to rename or delete it.</p>" if saved
+ else "<p>You have no saved settings.</p>"}
+{lists}
+<p class="hint">To save settings, or to replace saved ones, open a project
+that has them, go to its Printer and presets tab and choose Save these
+settings under a name. To replace saved ones, type their name.</p>
+<p><a class="button" href="/start">Start a new print job</a></p>"""
+    return page("Your saved settings", body, msg=msg)
+
+
+def render_saved_entry(entry, msg=None):
+    name, link = esc(entry["name"]), f"/saved-settings/{esc(entry['id'])}"
+    body = f"""
+<h1>Saved settings: {name}</h1>
+<p>For {esc(entry["printer"])}: {esc(settings_words(
+    entry["process"], entry["filaments"], entry.get("bed_type")))}</p>
+<h2>Rename</h2>
+<form method="post" action="{link}">
+  <div class="setting-row">
+    <label for="settings-name">New name</label>
+    <input type="text" id="settings-name" name="name" size="40" required
+     value="{name}">
+  </div>
+  <button id="btn-rename" name="action" value="rename">Rename</button>
+</form>
+<h2>Delete</h2>
+<p>Projects made with these settings do not change. Deleting cannot be
+undone.</p>
+{_button_form(link, f"Delete {entry['name']}", hidden={"action": "delete"})}
+<p><a class="button" href="/saved-settings">Back to your saved
+settings</a></p>"""
+    return page(f"Saved settings: {entry['name']}", body, msg=msg)
 
 
 def render_save_settings(session, entry, name="", exists=False, msg=None):
@@ -1549,16 +1633,12 @@ def render_save_settings(session, entry, name="", exists=False, msg=None):
             f"differ{'s' if count == 1 else ''} from these:</p>"
             f"<ul>{changes}</ul>" if count else
             "<p>No setting differs from these.</p>")
-    own = "".join(
-        f"<li>{esc(o['name'])}: "
-        + esc(", ".join(label(key) for key in overrides)) + "</li>"
-        for o in session.objects()
-        if (overrides := session.effective_object_overrides(o["id"])))
+    own = _own_settings_html(session)
     not_kept = f"""
 <h2>What is not kept</h2>
 <p>These objects have settings of their own. They stay in this project, but
 they are not part of the saved settings:</p>
-<ul>{own}</ul>
+{own}
 <h2>Name</h2>""" if own else ""
     replace = ('<input type="hidden" name="replace" '
                f'value="{esc(name)}">' if exists else "")
@@ -2626,6 +2706,11 @@ def render_review(session, msg=None):
         for i, c in enumerate(session.pending):
             old = _shown_value(c["old"])
             new = _shown_value(c["new"])
+            what = f"from {esc(old)} to {esc(new)}"
+            if c["old"] == c["new"] and "instead" in c:
+                # A preset staged with it would change the value.
+                what = (f"stays {esc(new)}; the new preset alone would make "
+                        f"it {esc(_shown_value(c['instead']))}")
             tick = ""
             if multi:
                 tick = f"""
@@ -2633,7 +2718,7 @@ def render_review(session, msg=None):
     value="{i}"> Tick to discard: {esc(c['label'])}</label>"""
             rows.append(f"""
 <li>
-  <strong>{esc(c['label'])}</strong>: from {esc(old)} to {esc(new)}
+  <strong>{esc(c['label'])}</strong>: {what}
   <button name="index" value="{i}">Discard this change</button>{tick}
 </li>""")
         multi_note = ""
@@ -2648,13 +2733,21 @@ press Discard the ticked changes - or press Discard all.</p>""")
   <button name="selected" value="1">Discard the ticked changes</button>
   <button name="all" value="1">Discard all {n} staged changes</button>
 </p>"""
+        own = ""
+        if any(c.get("saved_settings") for c in session.pending):
+            own = _own_settings_html(session)
+        if own:
+            own = f"""
+<h3>Objects that keep their own settings</h3>
+<p>Your saved settings do not change these:</p>
+{own}"""
         inner = f"""
 <p>These changes are staged and will be written when you press
 Save all changes:</p>{multi_note}
 <form method="post" action="/project/discard">
 <ol class="review-list">{''.join(rows)}</ol>
 {multi_buttons}
-</form>"""
+</form>{own}"""
     return _editor_page(session, "review", inner, msg=msg)
 
 

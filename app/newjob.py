@@ -469,6 +469,64 @@ def create_from_presets(exe, printer, model_paths, target_path, saved=None):
     return notes
 
 
+# A block of 10 mm, for a project that is only made for its settings.
+_BLOCK_OBJ = """v 0 0 0
+v 10 0 0
+v 10 10 0
+v 0 10 0
+v 0 0 10
+v 10 0 10
+v 10 10 10
+v 0 10 10
+f 1 3 2
+f 1 4 3
+f 5 6 7
+f 5 7 8
+f 1 2 6
+f 1 6 5
+f 2 3 7
+f 2 7 6
+f 3 4 8
+f 3 8 7
+f 4 1 5
+f 4 5 8
+"""
+
+
+def use_saved(session, exe, saved):
+    """Stage the user's saved settings on an open project. Returns the
+    settings that could not be used; raises ProjectError, with nothing
+    staged, when they do not fit the project.
+
+    About half of a project's settings are in no preset (brim_type, for
+    one), so the presets cannot tell what a changed one goes back to. A
+    project that the engine makes from the saved settings can."""
+    printer = (session.staged_preset("machine")
+               or session.settings.get("printer_settings_id"))
+    if printer != saved["printer"]:
+        raise ProjectError(
+            f"The saved settings {saved['name']} are for "
+            f"{saved['printer']}, but this project is for {printer}. "
+            "Nothing was changed.")
+    have, wanted = session.filament_count(), len(saved["filaments"])
+    if have != wanted:
+        raise ProjectError(
+            f"The saved settings {saved['name']} are for {wanted} "
+            f"filament{'s' if wanted != 1 else ''}, but this project has "
+            f"{have}. They can only be used on a project with the same "
+            "number of filaments. Nothing was changed.")
+    folder = Path(tempfile.mkdtemp(prefix="orca-accessible-wrapper-settings-"))
+    try:
+        block = folder / "block.obj"
+        block.write_text(_BLOCK_OBJ, encoding="utf-8")
+        made = folder / "made.3mf"
+        create_from_presets(exe, printer, [block], made, saved=saved)
+        return session.stage_all_settings(
+            ProjectSession(made, slicer_exe=exe))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def set_objects_down(model_xml, entries):
     """Every build item's transform adjusted so its mesh rests on the
     plate (z of the lowest point = 0). Items whose mesh cannot be read
