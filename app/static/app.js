@@ -211,82 +211,109 @@
         }
 
         var button = e.submitter || document.activeElement;
-        var data = new FormData(form);
-        if (button && button.name) data.append(button.name, button.value);
+        var send = function () {
+          var data = new FormData(form);
+          if (button && button.name) data.append(button.name, button.value);
 
-        var line = document.createElement("p");
-        line.className = "upload-line";
-        var cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.textContent = "Cancel the upload";
-        button.insertAdjacentElement("afterend", line);
-        line.insertAdjacentElement("afterend", cancel);
+          var line = document.createElement("p");
+          line.className = "upload-line";
+          var cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.textContent = "Cancel the upload";
+          button.insertAdjacentElement("afterend", line);
+          line.insertAdjacentElement("afterend", cancel);
 
-        // The line beside the button is for the eyes; only the status
-        // line is a live region, so nothing is spoken twice.
-        var tell = function (text) {
-          line.textContent = text;
-          say(text);
-        };
-        var what = files.length === 1 ? files[0].name
-                                      : files.length + " files";
-        var percent = 0;
-        var heartbeat = null;
-        var request = new XMLHttpRequest();
-        var end = function (text) {
-          uploading = false;
-          clearInterval(heartbeat);
-          // Never take away the button that has the focus.
-          if (document.activeElement === cancel) button.focus();
-          cancel.remove();
-          if (text) {
-            line.remove();
+          // The line beside the button is for the eyes; only the status
+          // line is a live region, so nothing is spoken twice.
+          var tell = function (text) {
+            line.textContent = text;
             say(text);
-          }
+          };
+          var what = files.length === 1 ? files[0].name
+                                        : files.length + " files";
+          var percent = 0;
+          var heartbeat = null;
+          var request = new XMLHttpRequest();
+          var end = function (text) {
+            uploading = false;
+            clearInterval(heartbeat);
+            // Never take away the button that has the focus.
+            if (document.activeElement === cancel) button.focus();
+            cancel.remove();
+            if (text) {
+              line.remove();
+              say(text);
+            }
+          };
+          var lost = "The upload of " + what + " failed: lost contact with "
+            + "Orca-Accessible-Wrapper. Nothing was kept. Try again.";
+
+          request.upload.addEventListener("progress", function (event) {
+            if (event.lengthComputable && event.total) {
+              percent = Math.floor(100 * event.loaded / event.total);
+              line.textContent = "Uploading " + what + ": " + percent
+                + " percent.";
+            }
+          });
+          request.upload.addEventListener("load", function () {
+            clearInterval(heartbeat);
+            if (document.activeElement === cancel) button.focus();
+            cancel.remove();
+            tell("The upload has finished. Orca-Accessible-Wrapper is "
+                 + "reading " + what + " now.");
+          });
+          request.addEventListener("load", function () {
+            var next = "";
+            try { next = JSON.parse(request.responseText).next; }
+            catch (err) { /* not an answer from the upload */ }
+            if (next) {
+              end("");
+              window.location = next;
+            } else {
+              end("Problem: the upload of " + what + " was not accepted. "
+                  + "The Diagnostics page may say why.");
+            }
+          });
+          request.addEventListener("error", function () { end(lost); });
+          request.addEventListener("abort", function () {
+            end("The upload was cancelled. Nothing was kept.");
+          });
+          cancel.addEventListener("click", function () { request.abort(); });
+
+          uploading = true;
+          tell("Uploading " + what + ", " + sizeWords(total) + ".");
+          heartbeat = setInterval(function () {
+            say("Uploading: " + percent + " percent.");
+          }, 15000);
+          request.open("POST", form.getAttribute("action"));
+          request.setRequestHeader("X-Upload-Script", "1");
+          request.send(data);
         };
-        var lost = "The upload of " + what + " failed: lost contact with "
-          + "Orca-Accessible-Wrapper. Nothing was kept. Try again.";
 
-        request.upload.addEventListener("progress", function (event) {
-          if (event.lengthComputable && event.total) {
-            percent = Math.floor(100 * event.loaded / event.total);
-            line.textContent = "Uploading " + what + ": " + percent
-              + " percent.";
-          }
-        });
-        request.upload.addEventListener("load", function () {
-          clearInterval(heartbeat);
-          if (document.activeElement === cancel) button.focus();
-          cancel.remove();
-          tell("The upload has finished. Orca-Accessible-Wrapper is "
-               + "reading " + what + " now.");
-        });
-        request.addEventListener("load", function () {
-          var next = "";
-          try { next = JSON.parse(request.responseText).next; }
-          catch (err) { /* not an answer from the upload */ }
-          if (next) {
-            end("");
-            window.location = next;
-          } else {
-            end("Problem: the upload of " + what + " was not accepted. "
-                + "The Diagnostics page may say why.");
-          }
-        });
-        request.addEventListener("error", function () { end(lost); });
-        request.addEventListener("abort", function () {
-          end("The upload was cancelled. Nothing was kept.");
-        });
-        cancel.addEventListener("click", function () { request.abort(); });
-
+        // Ask about the project's name first: a file can take minutes, and
+        // staying on this page keeps the chosen files. When there is no
+        // answer, the upload itself finds out.
+        var check = form.getAttribute("data-check-name");
+        if (!check) { send(); return; }
+        var name = document.getElementById("project-name");
+        var problem = document.getElementById("project-name-problem");
         uploading = true;
-        tell("Uploading " + what + ", " + sizeWords(total) + ".");
-        heartbeat = setInterval(function () {
-          say("Uploading: " + percent + " percent.");
-        }, 15000);
-        request.open("POST", form.getAttribute("action"));
-        request.setRequestHeader("X-Upload-Script", "1");
-        request.send(data);
+        fetch(check + "?name=" + encodeURIComponent(name.value))
+          .then(function (r) { return r.json(); })
+          .catch(function () { return {}; })
+          .then(function (data) {
+            uploading = false;
+            problem.textContent = data.problem || "";
+            if (!data.problem) {
+              name.removeAttribute("aria-invalid");
+              send();
+              return;
+            }
+            // The problem describes the field, so it is read with it.
+            name.setAttribute("aria-invalid", "true");
+            if (document.activeElement === name) say(data.problem);
+            else name.focus();
+          });
       });
     });
 

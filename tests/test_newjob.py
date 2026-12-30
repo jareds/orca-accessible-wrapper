@@ -47,16 +47,42 @@ class RemoveObjectsTests(unittest.TestCase):
         self.assertEqual(len(ProjectSession(self.project).objects()), 2)
 
 
-class UniqueTargetTests(unittest.TestCase):
+class ProjectNameTests(unittest.TestCase):
 
-    def test_never_clobbers(self):
-        sandbox = support.make_sandbox()
-        self.addCleanup(shutil.rmtree, sandbox, ignore_errors=True)
-        first = newjob.unique_target(sandbox, "part.stl")
-        self.assertEqual(first.name, "part.3mf")
-        first.write_bytes(b"x")
-        self.assertEqual(newjob.unique_target(sandbox, "part.stl").name,
-                         "part (2).3mf")
+    def setUp(self):
+        self.sandbox = support.make_sandbox()
+        self.addCleanup(shutil.rmtree, self.sandbox, ignore_errors=True)
+
+    def problem(self, name):
+        with self.assertRaises(newjob.NameProblem) as ctx:
+            newjob.project_target(self.sandbox, name)
+        return str(ctx.exception)
+
+    def test_the_name_is_the_file_name(self):
+        for typed, name in (("Vase", "Vase.3mf"), ("Vase.3mf", "Vase.3mf"),
+                            ("vase.3MF", "vase.3mf"),
+                            ("  A  big vase ", "A big vase.3mf"),
+                            ("v1.2 (Jörg's)", "v1.2 (Jörg's).3mf")):
+            self.assertEqual(newjob.project_target(self.sandbox, typed),
+                             self.sandbox / name)
+
+    def test_a_name_is_needed(self):
+        for typed in ("", "   ", ".3mf"):
+            self.assertIn("Type a name", self.problem(typed))
+
+    def test_a_taken_name_is_refused_in_any_case(self):
+        (self.sandbox / "Vase.3mf").write_bytes(b"x")
+        for typed in ("Vase", "vase", "VASE.3mf"):
+            self.assertIn("already a project called Vase",
+                          self.problem(typed))
+
+    def test_what_no_file_name_can_have_is_named_in_words(self):
+        self.assertIn("slash, colon, question mark",
+                      self.problem("a/b: what?"))
+        self.assertIn("backslash", self.problem("a\\b"))
+        self.assertIn("control character", self.problem("a\x07b"))
+        self.assertIn("Windows keeps the name", self.problem("con"))
+        self.assertIn("too long", self.problem("x" * 200))
 
 
 class CreateProjectTests(unittest.TestCase):
@@ -314,7 +340,7 @@ class FromPresetsTests(unittest.TestCase):
                 self.loaded[data["type"]] = data
             return [sys.executable] + (script_args or
                                        [str(script), out, str(self.export)])
-        target = newjob.unique_target(self.sandbox, self.stl)
+        target = newjob.project_target(self.sandbox, "blind-benchy")
         with mock.patch.object(newjob, "build_from_presets_command", command):
             return target, newjob.create_from_presets(
                 self.exe, self.X1C, [self.stl], target)
@@ -345,6 +371,19 @@ class FromPresetsTests(unittest.TestCase):
                               "raise SystemExit(3)"])
         self.assertIn("x is not in range", str(ctx.exception))
         self.assertEqual(list(self.sandbox.glob("blind-benchy*.3mf")), [])
+
+    def test_a_file_that_appeared_meanwhile_is_never_replaced(self):
+        real = newjob.set_objects_down
+
+        def late(*args):
+            (self.sandbox / "blind-benchy.3mf").write_bytes(b"somebody's")
+            return real(*args)
+        with mock.patch.object(newjob, "set_objects_down", late):
+            with self.assertRaises(ProjectError) as ctx:
+                self.build()
+        self.assertIn("appeared", str(ctx.exception))
+        self.assertEqual((self.sandbox / "blind-benchy.3mf").read_bytes(),
+                         b"somebody's")
 
     def test_a_printer_without_presets_is_refused(self):
         with self.assertRaises(ProjectError) as ctx:

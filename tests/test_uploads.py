@@ -318,7 +318,8 @@ class TestWithoutServerMode(HttpCase):
 
 
 class TestUploadedModels(HttpCase):
-    def new_job(self, *files, builder=None, path="", **headers):
+    def new_job(self, *files, builder=None, path="", name="Vase",
+                **headers):
         """Post the Start page's form with a stand-in for the build."""
         seen = {}
 
@@ -330,8 +331,9 @@ class TestUploadedModels(HttpCase):
             return ["Built."]
         with mock.patch.object(newjob, "create_from_presets", build):
             answer = self.send("/new-job", [
-                ("printer", PRINTER), ("model_path", path),
-                *[("files", n, d) for n, d in files]], **headers)
+                ("project_name", name), ("printer", PRINTER),
+                *[("files", n, d) for n, d in files],
+                ("model_path", path)], **headers)
             if server.state["build_job"]:
                 self.wait_for_build()
         return answer, seen.get("models")
@@ -342,7 +344,7 @@ class TestUploadedModels(HttpCase):
         self.assertEqual(models, [("a.stl", b"1"), ("b.obj", b"2")])
         job = server.state["build_job"]
         self.assertEqual(job.model_name, "a.stl and 1 more file")
-        self.assertEqual(job.target, self.projects / "a.3mf")
+        self.assertEqual(job.target, self.projects / "Vase.3mf")
         self.assertNothingLeft()
 
     def test_a_typed_path_still_works_and_joins_the_files(self):
@@ -371,14 +373,24 @@ class TestUploadedModels(HttpCase):
         self.assertNothingLeft()
 
     def test_the_script_is_told_where_to_go(self):
-        body = form_body([("files", "a.exe", b"1")])
+        body = form_body([("project_name", "Vase"), ("files", "a.exe", b"1")])
         status, _h, answer = self.ask("POST", "/new-job", body, {
             **form_headers(len(body)), "X-Upload-Script": "1"})
         self.assertEqual(status, 200)
-        self.assertIn('{"next": "/start?msg=', answer)
+        self.assertIn('{"next": "/start?name=Vase&msg=', answer)
+
+    def test_a_bad_name_is_refused_before_a_file_is_stored(self):
+        (self.projects / "vase.3mf").write_bytes(b"mine")
+        (page, msg), models = self.new_job(("a.stl", b"1"))
+        self.assertIsNone(models)
+        self.assertEqual(page, "/start")
+        self.assertIn("already a project called vase", msg)
+        self.assertIn("Choose the model files on this computer again", msg)
+        self.assertEqual((self.projects / "vase.3mf").read_bytes(), b"mine")
+        self.assertNothingLeft()
 
     def test_other_pages_answer_during_an_upload(self):
-        body = form_body([("files", "a.stl", b"1" * (3 * uploads.CHUNK))])
+        body = form_body([("project_name", "Vase"), ("files", "a.stl", b"1" * (3 * uploads.CHUNK))])
         head = ("POST /new-job HTTP/1.1\r\nHost: 127.0.0.1\r\n" + "".join(
             f"{k}: {v}\r\n" for k, v in form_headers(len(body)).items())
             + "\r\n").encode()

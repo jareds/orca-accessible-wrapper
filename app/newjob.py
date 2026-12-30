@@ -38,6 +38,7 @@ import shutil
 import subprocess
 import re
 import tempfile
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -48,6 +49,7 @@ import orca_presets
 import saved_settings
 import settings_catalog
 import step_mesh
+import uploads
 from slicer_project import ProjectError, ProjectSession
 import edit_bambu_3mf as engine  # noqa: E402 (slicer_project adds tools/)
 
@@ -447,7 +449,17 @@ def create_from_presets(exe, printer, model_paths, target_path, saved=None):
             raise ProjectError("The built project failed its check and was "
                                "not kept: " + "; ".join(problems))
         try:
-            shutil.copyfile(ready, target)
+            out = open(target, "xb")    # never over another file
+        except FileExistsError:
+            raise ProjectError(
+                f"A file called {target.name} appeared in the projects "
+                "folder while the project was being built, so the new "
+                "project was not kept. Choose another name.")
+        except OSError as e:
+            raise ProjectError(f"The project could not be written ({e}).")
+        try:
+            with out, open(ready, "rb") as made:
+                shutil.copyfileobj(made, out)
         except OSError as e:
             target.unlink(missing_ok=True)
             raise ProjectError(f"The project could not be written ({e}).")
@@ -549,12 +561,48 @@ def set_objects_down(model_xml, entries):
     return engine.ITEM_RE.sub(fix, model_xml)
 
 
-def unique_target(projects_dir, model_path):
-    """blind-Benchy.stl -> <projects>/blind-Benchy.3mf, never clobbering."""
-    stem = Path(model_path).stem or "new project"
-    target = Path(projects_dir) / f"{stem}.3mf"
-    n = 2
-    while target.exists():
-        target = Path(projects_dir) / f"{stem} ({n}).3mf"
-        n += 1
-    return target
+class NameProblem(ProjectError):
+    """The project name cannot be used; the text says why."""
+
+
+# Not allowed in a file name on Windows or Linux. In words, because a
+# screen reader may pass over the characters themselves.
+_BAD_IN_NAMES = {
+    "/": "slash", "\\": "backslash", ":": "colon", "*": "star",
+    "?": "question mark", '"': "double quote", "<": "less than",
+    ">": "greater than", "|": "vertical bar"}
+# Leaves room for what a backup's name adds.
+MAX_NAME_BYTES = 150
+
+
+def project_target(projects_dir, name):
+    """The file a new project of this name is written to. Raises NameProblem
+    when the name is missing, taken or no file name. Nothing is changed
+    about the name behind the user's back but spaces at its ends and in
+    rows, and a .3mf typed with it."""
+    name = " ".join(unicodedata.normalize("NFC", name).split())
+    if name.lower().endswith(".3mf"):
+        name = name[:-4].rstrip()
+    if not name:
+        raise NameProblem("Type a name for the project.")
+    bad = [words for char, words in _BAD_IN_NAMES.items() if char in name]
+    if any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+        bad.append("an invisible control character")
+    if bad:
+        raise NameProblem("A project name cannot contain: "
+                          + ", ".join(bad) + ".")
+    if uploads.RESERVED.match(name):
+        raise NameProblem(f"Windows keeps the name {name} for itself. "
+                          "Choose another name.")
+    if len(name.encode("utf-8")) > MAX_NAME_BYTES:
+        raise NameProblem("The project name is too long. Use a shorter one.")
+    # Upper and lower case count as the same: Windows does so too, and they
+    # sound the same.
+    file_name = f"{name}.3mf"
+    folder = Path(projects_dir)
+    if folder.is_dir():
+        for other in folder.iterdir():
+            if other.name.casefold() == file_name.casefold():
+                raise NameProblem(f"There is already a project called "
+                                  f"{other.stem}. Choose another name.")
+    return folder / file_name

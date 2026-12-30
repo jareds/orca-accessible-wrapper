@@ -1152,7 +1152,8 @@ class EndToEndTests(unittest.TestCase):
         model = F.sandbox / "part.stl"
         model.write_bytes(b"solid part")
         status, headers, _body = post(
-            "/new-job", printer="Bambu Lab X1 Carbon 0.4 nozzle",
+            "/new-job", project_name="part one",
+            printer="Bambu Lab X1 Carbon 0.4 nozzle",
             model_path=str(model))
         self.assertEqual(status, 303)
         self.assertEqual(location_of(headers), "/building")
@@ -1164,7 +1165,8 @@ class EndToEndTests(unittest.TestCase):
         bad = F.sandbox / "notes.txt"
         bad.write_text("hello")
         _status, headers, _body = post(
-            "/new-job", printer="Bambu Lab H2C 0.4 nozzle",
+            "/new-job", project_name="notes",
+            printer="Bambu Lab H2C 0.4 nozzle",
             model_path=str(bad))
         self.assertIn("not a model file", location_of(headers))
 
@@ -1181,7 +1183,8 @@ class EndToEndTests(unittest.TestCase):
         model = F.sandbox / "part.stl"
         model.write_bytes(b"solid part")
         status, headers, _body = post(
-            "/new-job", printer="Bambu Lab H2C 0.4 nozzle",
+            "/new-job", project_name="My vase",
+            printer="Bambu Lab H2C 0.4 nozzle",
             model_path=str(model))
         self.assertEqual(status, 303)
         self.assertEqual(location_of(headers), "/building",
@@ -1193,10 +1196,10 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(status, 303)
         location = location_of(headers)
         self.assertTrue(location.startswith("/project/quality"))
-        self.assertIn("Created part.3mf", location)
-        self.assertIn("Opened part.3mf", location)
+        self.assertIn("Created My vase.3mf", location)
+        self.assertIn("Opened My vase.3mf", location)
         session = server.state["session"]
-        self.assertEqual(session.path.name, "part.3mf")
+        self.assertEqual(session.path.name, "My vase.3mf")
         self.assertEqual([o["name"] for o in session.objects()],
                          ["blind-Benchy.stl"])
         self.assertEqual(session.settings.get("printer_settings_id"),
@@ -1218,7 +1221,8 @@ class EndToEndTests(unittest.TestCase):
         model = F.sandbox / name
         model.write_bytes(b"solid part")
         status, headers, _body = post(
-            "/new-job", printer="Bambu Lab H2C 0.4 nozzle",
+            "/new-job", project_name="Dragon",
+            printer="Bambu Lab H2C 0.4 nozzle",
             model_path=str(model))
         self.assertEqual(location_of(headers), "/building")
         return model
@@ -1242,7 +1246,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn('"status": "running"', api)
         self.assertIn("reading the model", api)
 
-        _s, headers, _b = post("/new-job", printer="Bambu Lab H2C 0.4 "
+        _s, headers, _b = post("/new-job", project_name="Dragon",
+            printer="Bambu Lab H2C 0.4 "
                                "nozzle", model_path=str(model))
         self.assertIn("one build at a time", location_of(headers))
 
@@ -1252,7 +1257,7 @@ class EndToEndTests(unittest.TestCase):
         location = location_of(headers)
         self.assertTrue(location.startswith("/start"))
         self.assertIn("was cancelled. Nothing was kept", location)
-        self.assertFalse((F.sandbox / "projects" / "dragon.3mf")
+        self.assertFalse((F.sandbox / "projects" / "Dragon.3mf")
                          .exists())
         self.assertIs(server.state["session"], open_before,
                       "the open project is untouched")
@@ -1266,7 +1271,8 @@ class EndToEndTests(unittest.TestCase):
         self.addCleanup(setattr, newjob, "build_from_presets_command", orig)
         model = F.sandbox / "broken.stl"
         model.write_bytes(b"solid part")
-        post("/new-job", printer="Bambu Lab H2C 0.4 nozzle",
+        post("/new-job", project_name="Broken one",
+            printer="Bambu Lab H2C 0.4 nozzle",
              model_path=str(model))
         server.state["build_job"].wait(60)
         _s, headers, _b = get("/building")
