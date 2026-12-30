@@ -171,6 +171,11 @@ The checks against the real OrcaSlicer run when it is installed.
   fake engines with staging cleanup, and the Placement routes.
 - **The tour** (`test_tour.py`): on every page and after the first
   setup only, and every editor tab's link to its section.
+- **OrcaSlicer's tabs** (`test_orca_tabs.py`): every print setting is on
+  the tab where OrcaSlicer has it, brim, skirt and raft on Adhesion aside.
+  Its layout is in `app/orca_tabs.json`; after a change of the OrcaSlicer
+  version a test fails until `python scripts/read_orca_tabs.py` has read
+  it again.
 - **The signing step** (`test_packaging_signing.py`): the build
   script's code-signing command from a local configuration - unsigned
   without one, the digest / timestamp / certificate arguments, Inno

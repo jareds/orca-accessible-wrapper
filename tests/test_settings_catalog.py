@@ -117,8 +117,9 @@ class OthersAndFlushingTests(unittest.TestCase):
         self.assertEqual(sc.tab_for("fuzzy_skin"), "others")
         self.assertEqual(sc.tab_for("timelapse_type"), "others")
         self.assertEqual(sc.tab_for("wipe_tower_no_sparse_layers"),
-                         "others")
-        self.assertEqual(sc.tab_for("flush_volumes_vector"), "others")
+                         "multimaterial")
+        self.assertEqual(sc.tab_for("flush_volumes_vector"),
+                         "multimaterial")
 
     def test_flushing_page_keys_are_curated_so_not_double_listed(self):
         for key in ("flush_volumes_matrix", "flush_multiplier",

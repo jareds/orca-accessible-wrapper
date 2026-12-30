@@ -156,7 +156,7 @@ be changed later under **Settings** and **Printers**.
    Or **Open a project file** you saved earlier.
 
 2. **Edit** on the tabs: Quality, Strength, Support, Speed, Adhesion,
-   Others, Filaments, Printer and presets, Placement, Pauses and filament
+   Multimaterial, Others, Filaments, Printer and presets, Placement, Pauses and filament
    changes, All settings and Backups. Each tab starts with the settings
    that matter most, in plain language. Changes are staged first; the
    Review page lists old and new values, and **Save** writes them all and
