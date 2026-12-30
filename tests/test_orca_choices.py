@@ -13,11 +13,13 @@ import unittest
 import support
 import settings_catalog as sc
 import webui
+from slicer_project import ProjectSession
 
 SCRIPTS = support.REPO_ROOT / "scripts"
 ORCA = json.loads((support.APP_DIR / "orca_choices.json")
                   .read_text(encoding="utf-8"))
 CHOICES = ORCA["choices"]
+SWITCHES = ORCA["switches"]
 
 
 def script(name):
@@ -101,7 +103,57 @@ class DropdownTests(unittest.TestCase):
                 webui._control_html(key, value, control, options))
 
 
+class SwitchTests(unittest.TestCase):
+    """Settings that are only on or off, which wanted a 1 or a 0 typed."""
+
+    def test_every_on_off_setting_is_a_checkbox(self):
+        self.assertGreater(len(SWITCHES), 150)
+        for key in SWITCHES:
+            for value in ("0", "1", ["1", "0"]):
+                self.assertEqual(sc.control_for(key, value),
+                                 ("checkbox", None), key)
+
+    def test_none_is_left_in_a_project_of_orcaslicer(self):
+        session = ProjectSession(support.ORCA_PROJECT)
+        ours = [k for k in session.settings if k in SWITCHES]
+        self.assertGreater(len(ours), 100)
+        self.assertEqual([k for k in ours if sc.control_for(
+            k, session.settings[k])[0] != "checkbox"], [])
+
+    def test_our_checkboxes_are_on_off_settings(self):
+        ours = {key for key, entry in sc._CURATED_BY_KEY.items()
+                if entry[4] == "checkbox"}
+        ours |= {entry[0] for entry in sc.FLUSH_TOGGLES}
+        # Bambu Studio's; OrcaSlicer does not have it.
+        self.assertEqual(ours - set(SWITCHES),
+                         {"smooth_speed_discontinuity_area"})
+
+    def test_an_empty_value_is_never_shown_as_off(self):
+        for value in ("nil", ["1", "nil"]):
+            control, options = sc.control_for("enable_overhang_speed", value)
+            self.assertEqual(control, "select")
+            self.assertEqual([v for v, _w in options], ["nil", "1", "0"])
+
+    def test_a_filament_can_leave_the_switch_to_the_printer(self):
+        for value in (["nil"], ["1"]):
+            control, options = sc.control_for("filament_wipe", value)
+            self.assertEqual(control, "select")
+            self.assertEqual([v for v, _w in options], ["nil", "1", "0"])
+
+    def test_an_odd_value_stays_as_it_is(self):
+        for key in ("enable_support", "smooth_speed_discontinuity_area"):
+            self.assertEqual(sc.control_for(key, "true"), ("text", None))
+
+
 class ReadingTests(unittest.TestCase):
+    def test_the_ways_orcaslicer_declares_a_switch(self):
+        self.assertEqual(script("read_orca_choices").read_switches("""
+    def = this->add("b", coBool);
+    //def = this->add("gone", coBool);
+    def = this->add_nullable("a", coBools);
+    def = this->add("c", coInt);
+"""), ["a", "b"])
+
     def test_the_ways_orcaslicer_writes_a_list(self):
         read = script("read_orca_choices").read
         self.assertEqual(read("""

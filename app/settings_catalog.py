@@ -11,9 +11,10 @@ Two jobs:
    must be editable, including the ~500 we have no curated entry for.
    Values in a Bambu project are all strings ("0"/"1" for booleans,
    "15%" for percentages) or lists of strings (one value per filament
-   slot). We render a checkbox only for keys we positively know are
-   booleans; everything else gets a text field showing the exact current
-   value - safe for any format the slicer uses.
+   slot). We render a checkbox only for keys that OrcaSlicer's source
+   code declares as on/off, and only for the values "0" and "1";
+   everything else gets a text field showing the exact current value -
+   safe for any format the slicer uses.
 
 A curated entry is skipped at render time if its key does not exist in
 the open project, so the catalog can never break on a different printer
@@ -463,9 +464,6 @@ TABS = [
 
 # ----------------------------------------------------- all-settings typing
 
-# Keys we positively know hold "0"/"1" booleans. Only these get a real
-# checkbox in the All settings view; unknown keys stay as text fields so
-# a wrong guess can never hide a value.
 _CURATED_BY_KEY = {
     e[0]: e for tab in (QUALITY, STRENGTH, SUPPORT, SPEED, ADHESION,
                         OTHERS, PRIME_TOWER)
@@ -476,9 +474,14 @@ _CURATED_BY_KEY = {
 
 # {setting: {value: OrcaSlicer's name for it}}, read from OrcaSlicer's
 # source code by scripts/read_orca_choices.py.
-ORCA_CHOICES = json.loads(
+_ORCA_LISTS = json.loads(
     Path(__file__).with_name("orca_choices.json")
-    .read_text(encoding="utf-8"))["choices"]
+    .read_text(encoding="utf-8"))
+ORCA_CHOICES = _ORCA_LISTS["choices"]
+
+# The settings that are only on or off, read by the same script.
+ORCA_SWITCHES = frozenset(_ORCA_LISTS["switches"])
+_ON_OFF = [("1", "On"), ("0", "Off")]
 
 # Our own words where OrcaSlicer's name alone says too little. A choice
 # that is not here is shown with OrcaSlicer's name.
@@ -548,6 +551,8 @@ def choices_for(key):
     base = key if own else key.removeprefix(_FILAMENT_OVERRIDE)
     choices = ORCA_CHOICES.get(base)
     if not choices:
+        if ORCA_TEXTS.get(key, {}).get("overrides") in ORCA_SWITCHES:
+            return [_NOT_SET] + _ON_OFF
         return None
     words = _CHOICE_WORDS.get(base, {})
     shown = [(value, words.get(value) or name.strip() or value)
@@ -559,21 +564,6 @@ def choices_for(key):
 # flushing page), so the per-tab "more settings" lists can exclude them.
 CURATED_KEYS = (set(_CURATED_BY_KEY) | {e[0] for e in FILAMENTS}
                 | FLUSHING_PAGE_KEYS)
-
-KNOWN_BOOL_KEYS = {
-    key for key, *_rest in _CURATED_BY_KEY.values()
-    if _CURATED_BY_KEY[key][4] == "checkbox"
-} | {
-    "enable_prime_tower", "enable_overhang_speed",
-    "detect_overhang_wall", "detect_thin_wall", "detect_narrow_internal_solid_infill",
-    "reduce_infill_retraction", "only_one_wall_top", "only_one_wall_first_layer",
-    "enable_support", "interface_shells", "infill_combination",
-    "print_sequence_one_by_one", "scan_first_layer", "slow_down_for_layer_cooling",
-    "reduce_fan_stop_start_freq", "activate_air_filtration", "support_critical_regions_only",
-    "exclude_object", "gcode_add_line_number", "independent_support_layer_height",
-    "flush_into_infill", "flush_into_objects", "flush_into_support",
-    "spiral_mode",
-}
 
 
 # Values that other slicers and older versions write, and which of its own
@@ -616,21 +606,27 @@ def control_for(key, value):
     """Best accessible control for an arbitrary key in All settings.
 
     Returns (control, options): "select" where OrcaSlicer has fixed
-    choices, "checkbox" only for known booleans, otherwise "text" - which
+    choices, "checkbox" only for on/off settings, otherwise "text" - which
     safely round-trips every Bambu value format (numbers, percentages,
-    expressions, names).
+    expressions, names). A list gets one answer for all its values.
     """
+    values = {str(v) for v in value} if isinstance(value, list) \
+        else {str(value)}
+    if key in ORCA_SWITCHES:
+        if values <= {"0", "1"}:
+            return "checkbox", None
+        if values <= {"0", "1", "nil"}:
+            # A checkbox cannot show the third state, an empty value.
+            return "select", [("nil", "Not set")] + _ON_OFF
+        return "text", None    # never misrender an odd value
     entry = curated_entry(key)
     if entry:
-        control, options = entry[4], entry[5]
-        if control == "checkbox" and str(value) not in ("0", "1"):
-            return "text", None    # never misrender an odd value
-        return control, options
+        if entry[4] == "checkbox" and not values <= {"0", "1"}:
+            return "text", None
+        return entry[4], entry[5]
     choices = choices_for(key)
     if choices:
         return "select", choices
-    if key in KNOWN_BOOL_KEYS and str(value) in ("0", "1"):
-        return "checkbox", None
     return "text", None
 
 
