@@ -2,7 +2,7 @@
 
 A dropdown is the only way to a setting's values, on its tab and on All
 settings, so a choice missing from it cannot be reached at all.
-orca_choices.json holds OrcaSlicer's own lists, read from its source code
+app/orca_choices.json holds OrcaSlicer's own lists, read from its source code
 by scripts/read_orca_choices.py."""
 
 import importlib.util
@@ -15,7 +15,7 @@ import settings_catalog as sc
 import webui
 
 SCRIPTS = support.REPO_ROOT / "scripts"
-ORCA = json.loads((support.REPO_ROOT / "tests" / "orca_choices.json")
+ORCA = json.loads((support.APP_DIR / "orca_choices.json")
                   .read_text(encoding="utf-8"))
 CHOICES = ORCA["choices"]
 
@@ -62,19 +62,43 @@ class DropdownTests(unittest.TestCase):
             if key in CHOICES:
                 self.assertEqual(entry[4], "select", key)
 
-    def test_every_choice_has_its_own_words(self):
-        for key, entry in sc._CURATED_BY_KEY.items():
-            words = [w for _v, w in entry[5] or ()]
-            self.assertEqual(len(words), len(set(words)), key)
+    def test_every_setting_with_choices_is_a_dropdown_with_all_of_them(self):
+        for key, choices in CHOICES.items():
+            with self.subTest(setting=key):
+                control, options = sc.control_for(key, next(iter(choices)))
+                self.assertEqual(control, "select")
+                self.assertEqual({v for v, _w in options}, set(choices))
+                words = [w for _v, w in options]
+                self.assertTrue(all(w.strip() for w in words))
+                self.assertEqual(len(words), len(set(words)))
+
+    def test_our_words_belong_to_choices_that_exist(self):
+        for key, words in sc._CHOICE_WORDS.items():
+            self.assertEqual(set(words) - set(CHOICES[key]), set(), key)
+
+    def test_a_filament_can_leave_the_setting_to_the_printer(self):
+        control, options = sc.control_for("filament_z_hop_types", ["nil"])
+        self.assertEqual(control, "select")
+        self.assertEqual(options[0][0], "nil")
+        self.assertEqual({v for v, _w in options[1:]},
+                         set(CHOICES["z_hop_types"]))
+        self.assertNotIn("nil", dict(sc.control_for("z_hop_types", [])[1]))
 
     def test_another_slicers_value_is_explained_not_offered(self):
-        _control, options = sc.control_for("sparse_infill_pattern", "grid")
-        for value in sc.FOREIGN_VALUES:
-            self.assertNotIn(value, [v for v, _w in options])
-        html = webui._control_html("sparse_infill_pattern", "zig-zag",
-                                   "select", options)
-        self.assertIn('value="zig-zag" selected>Current value: zig-zag - '
-                      "OrcaSlicer reads it as Rectilinear", html)
+        for key, values in sc._FOREIGN_VALUES.items():
+            _control, options = sc.control_for(key, "")
+            for value, taken_for in values.items():
+                with self.subTest(setting=key, value=value):
+                    self.assertNotIn(value, dict(options))
+                    self.assertIn(taken_for, dict(options))
+        for key, value, words in (
+                ("sparse_infill_pattern", "zig-zag", "Rectilinear"),
+                ("enable_arc_fitting", "1", "On")):
+            control, options = sc.control_for(key, value)
+            self.assertIn(
+                f'value="{value}" selected>Current value: {value} - '
+                f"OrcaSlicer reads it as: {words}<",
+                webui._control_html(key, value, control, options))
 
 
 class ReadingTests(unittest.TestCase):
@@ -96,7 +120,14 @@ static t_config_enum_values s_keys_map_Side {
     def = this->add("c", coEnums);
     def->enum_keys_map = &ConfigOptionEnum<Side>::get_enum_values();
     def = this->add("d", coFloat);
-"""), {"a": {"x": "The X", "y": "The Y"}, "b": {"x": "The X", "y": "The Y"},
+    auto add_belt_remap = [this](const char *key) {
+        auto def = this->add(key, coEnum);
+        def->enum_values  = {"pos", "neg"};
+        def->enum_labels  = {L("+X"), L("-X")};
+    };
+    add_belt_remap("e", L("Remap"));
+"""), {"e": {"pos": "+X", "neg": "-X"},
+       "a": {"x": "The X", "y": "The Y"}, "b": {"x": "The X", "y": "The Y"},
        "c": {"left": "left", "right": "right"}})
 
 

@@ -840,7 +840,7 @@ def _control_html(key, value, control, options, field_name=None,
     if control == "select":
         opts = list(options or [])
         if not any(v == str(value) for v, _ in opts):
-            meaning = settings_catalog.FOREIGN_VALUES.get(str(value))
+            meaning = settings_catalog.foreign_value_words(key, value, opts)
             opts.insert(0, (str(value), f"Current value: {value}"
                             + (f" - {meaning}" if meaning else "")))
         rendered = "".join(
@@ -2413,7 +2413,8 @@ def render_setting_page(session, key, msg=None):
         fields = "".join(f"""
 <div class="setting-row">
   <label for="f-{esc(key)}__{i}">{esc(slot_label(i))}</label>
-  {_control_html(key, v, "text", None, field_name=f"{key}__{i}")}
+  {_control_html(key, v, "select" if control == "select" else "text",
+                 options, field_name=f"{key}__{i}")}
 </div>""" for i, v in enumerate(value))
         list_note = ("<p class='hint'>This is a list setting - every slot "
                      "is shown and edited here; the list's length is kept "

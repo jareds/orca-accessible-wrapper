@@ -297,7 +297,9 @@ signing and what to check by hand.
   - `webui.py` - every screen as accessible server-rendered HTML.
   - `slicer_project.py` - the open project, staged changes, safe
     saving.
-  - `settings_catalog.py` - plain-language knowledge about settings.
+  - `settings_catalog.py` - plain-language knowledge about settings. The
+    `orca_*.json` files beside it hold what was read from OrcaSlicer's
+    source code.
   - `orca_program.py` - where OrcaSlicer is, and which versions are
     verified.
   - `orca_presets.py`, `orca_opc.py` - its library of printers, print

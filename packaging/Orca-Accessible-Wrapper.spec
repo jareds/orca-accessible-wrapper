@@ -28,6 +28,8 @@ from version import VERSION  # noqa: E402
 
 datas = [(str(p), "static") for p in sorted((APP / "static").iterdir())
          if p.is_file()]
+# What was read from OrcaSlicer's source code; it lies beside the modules.
+datas += [(str(p), ".") for p in sorted(APP.glob("orca_*.json"))]
 
 # STEP support (app\step_mesh.py): cascadio's compiled core and the
 # OpenCASCADE DLLs beside it, copied as FILES into the same two
