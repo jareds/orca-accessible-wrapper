@@ -591,32 +591,58 @@ back at any time, from anywhere in Orca-Accessible-Wrapper.</p>
     return page("Help and tour", body, msg=msg)
 
 
-def render_start(printers, last="", msg=None, server=False):
-    """The new job: which printer, which model files.
+def settings_words(process, filaments, bed_type):
+    """What a new project gets, in one line."""
+    plates = {value: words for value, words, _t in settings_catalog.BED_TYPES}
+    # "Bambu PLA Basic @BBL A1M": the printer is named already.
+    names = [name.split(" @")[0] for name in (*filaments, process) if name]
+    return ", ".join(names + ([f"build plate: {plates.get(bed_type, bed_type)}"]
+                              if bed_type else []))
+
+
+def render_start(printers, last="", msg=None, server=False, saved=(),
+                 defaults=None):
+    """The new job: which printer and settings, which model files.
 
     printers: the user's own; last: the one the last job was for, chosen
     already (as is an only printer). server: server mode, where typed
-    paths are the server's.
+    paths are the server's. saved: entries of saved_settings; defaults:
+    {printer: what OrcaSlicer's defaults are, in words}.
     """
     chosen = printers[0] if len(printers) == 1 else last
     if printers:
+        # One choice, not two: saved settings belong to one printer.
+        rows = []
+        for name in printers:
+            rows.append((name, f"{name}, OrcaSlicer's defaults",
+                         (defaults or {}).get(name, "")))
+            rows += [(f"saved:{e['id']}",
+                      f"{name}, your saved settings {e['name']}",
+                      settings_words(e["process"], e["filaments"],
+                                     e.get("bed_type")))
+                     for e in saved if e["printer"] == name]
         radios = "".join(
             '<label class="radio-row"><input type="radio" name="printer" '
-            f'value="{esc(name)}"{" checked" if name == chosen else ""} '
-            f"required> {esc(name)}</label>" for name in printers)
+            f'value="{esc(value)}"{" checked" if value == chosen else ""} '
+            + (f'aria-describedby="settings-{i}" ' if words else "")
+            + f"required> {esc(label)}</label>"
+            + (f'<p class="hint" id="settings-{i}">{esc(words)}</p>'
+               if words else "")
+            for i, (value, label, words) in enumerate(rows))
         form = f"""
 <form method="post" action="/new-job" {_UPLOAD_FORM}>
 <fieldset>
-  <legend>Which printer is this job for?</legend>
+  <legend>Which printer and settings is this job for?</legend>
   {radios}
 </fieldset>
+<p class="hint">To have settings of your own here, open a project that has
+them, go to its Printer and presets tab and choose Save these settings
+under a name.</p>
 <p><a href="/printers">Add another printer</a></p>
 <h2>The model files</h2>
 <p>Give Orca-Accessible-Wrapper your model (one or more STL, STEP or OBJ
 files) and it creates the project itself and opens it right here. Several
-files go into one project. The settings start
-from the newest project you have saved for that printer, or from
-OrcaSlicer's own presets for the first one.</p>
+files go into one project.</p>
 <div class="setting-row">
   {_file_field("model-files", "Choose model files on this computer",
                _MODEL_FILES)}
@@ -1492,12 +1518,84 @@ used.</p>
   <p class="hint">Applying stages your choices for review; nothing is
   written until you press Save all changes.</p>
 </form>
+<h3>Your saved settings</h3>
+<p>Keep the settings of this project under a name, to start other projects
+with them.</p>
+<p><a class="button" id="save-settings" href="/project/save-settings">Save
+these settings under a name</a></p>
 <h3>Find more presets</h3>
 {_search_form("/project/presets", "filament_search",
               "Search the full filament preset list", "")}
 {_search_form("/project/presets", "printer_search",
               "Search the full printer list", "")}"""
     return _editor_page(session, "presets", inner, msg=msg)
+
+
+def render_save_settings(session, entry, name="", exists=False, msg=None):
+    """Saving a project's settings under a name: what is kept, what is not.
+
+    entry: saved_settings.capture; exists: the name is taken, so the button
+    replaces those settings."""
+    label = session.catalog.label_for
+    changes = "".join(
+        f"<li>{esc(label(key))}: "
+        + esc(", ".join(value) if isinstance(value, list) else str(value))
+        + "</li>" for key, value in entry["changes"].items()
+        if len(str(value)) <= 200) + "".join(
+        f"<li>{esc(label(key))}</li>"
+        for key, value in entry["changes"].items() if len(str(value)) > 200)
+    count = len(entry["changes"])
+    kept = (f"<p>And the {count} setting{'s' if count != 1 else ''} that "
+            f"differ{'s' if count == 1 else ''} from these:</p>"
+            f"<ul>{changes}</ul>" if count else
+            "<p>No setting differs from these.</p>")
+    own = "".join(
+        f"<li>{esc(o['name'])}: "
+        + esc(", ".join(label(key) for key in overrides)) + "</li>"
+        for o in session.objects()
+        if (overrides := session.effective_object_overrides(o["id"])))
+    not_kept = f"""
+<h2>What is not kept</h2>
+<p>These objects have settings of their own. They stay in this project, but
+they are not part of the saved settings:</p>
+<ul>{own}</ul>
+<h2>Name</h2>""" if own else ""
+    replace = ('<input type="hidden" name="replace" '
+               f'value="{esc(name)}">' if exists else "")
+    warning = (f"<p>You already have saved settings called {esc(name)} for "
+               "this printer. Replace them, or type another name. Projects "
+               "made with them do not change.</p>" if exists else "")
+    body = f"""
+<h1>Save these settings under a name</h1>
+<p>The Start page then offers them for new projects. This project does not
+change.</p>
+{not_kept}
+<form method="post" action="/project/save-settings">
+  {warning}
+  <div class="setting-row">
+    <label for="settings-name">Name for the settings</label>
+    <input type="text" id="settings-name" name="name" size="40" required
+     value="{esc(name)}">
+  </div>
+  {replace}
+  <button class="primary" id="btn-save-settings">{
+      "Replace the saved settings" if exists
+      else "Save the settings"}</button>
+</form>
+<p><a class="button" href="/project/presets">Cancel</a></p>
+<h2>What is kept</h2>
+<ul>
+<li>Printer: {esc(entry["printer"])}</li>
+<li>Print profile: {esc(entry["process"])}</li>
+{"".join(f"<li>Filament {i + 1}: {esc(f)}</li>"
+         for i, f in enumerate(entry["filaments"]))}
+<li>Build plate: {esc(settings_words("", [], entry["bed_type"])
+                      .removeprefix("build plate: ") or "not set")}</li>
+</ul>
+{kept}
+"""
+    return page("Save these settings", body, msg=msg,
+                project=session.path.name)
 
 
 def render_unit_question(session, key, return_to, msg=None):

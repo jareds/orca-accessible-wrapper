@@ -1,17 +1,17 @@
 """newjob.py - build a project from a model file, without OrcaSlicer's
 window.
 
-Two ways, one result:
+Two ways:
 
-- From presets, the first time a printer is used: the printer's own
-  default print profile and filament (orca_presets.default_presets) are
-  written out fully resolved, and the engine builds the project from
-  them (--load-settings, --load-filaments). It wants the header keys
+- From presets, for a new project: the printer's own default print
+  profile and filament (orca_presets.default_presets), or those of the
+  user's saved settings (saved_settings.py), are written out fully
+  resolved, and the engine builds the project from them
+  (--load-settings, --load-filaments). It wants the header keys
   type, name, from, instantiation and compatible_printers in each file,
   and leaves the model half in the bed, so it is set down afterwards.
-- From the newest project saved for that printer (the "donor"), so a
-  new job starts with the settings the last one ended with. Given a
-  project first and model files after it, `--allow-newer-file --arrange
+- From the open project (the "donor"), when a model is added to it. Given
+  a project first and model files after it, `--allow-newer-file --arrange
   1 --export-3mf out.3mf donor.3mf model.stl` writes a new project with
   the donor's settings.
 
@@ -45,6 +45,8 @@ import build_job
 import geometry
 import orca_engine
 import orca_presets
+import saved_settings
+import settings_catalog
 import step_mesh
 from slicer_project import ProjectError, ProjectSession
 import edit_bambu_3mf as engine  # noqa: E402 (slicer_project adds tools/)
@@ -62,28 +64,6 @@ MERGE_ATTEMPTS = 4
 # The name every donor object carries through the merge (see the
 # module notes): unusual enough that no real model is called this.
 DONOR_MARKER = "orca-accessible-wrapper-donor-object-"
-
-
-def find_donor(candidates, printer_name):
-    """The newest project saved for this printer, or None.
-
-    candidates: paths to try, best first (the caller orders them by
-    modification time). A candidate only needs a readable
-    project_settings.config naming the printer - broken files are
-    skipped silently, they just cannot donate.
-    """
-    for path in candidates:
-        path = Path(path)
-        if not path.is_file():
-            continue
-        try:
-            with zipfile.ZipFile(path) as z:
-                ps = json.loads(z.read("Metadata/project_settings.config"))
-        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-            continue
-        if ps.get("printer_settings_id") == printer_name:
-            return path
-    return None
 
 
 def remove_objects(project_path, objectids):
@@ -347,14 +327,15 @@ def build_merge_command(exe, donor_path, models, out_name):
 
 
 def build_from_presets_command(exe, machine_json, process_json,
-                               filament_json, models, out_name):
+                               filament_jsons, models, out_name):
     """The CLI invocation (split out so tests can stand in a fake)."""
     return [str(exe), "--load-settings", f"{machine_json};{process_json}",
-            "--load-filaments", str(filament_json), "--arrange", "1",
+            "--load-filaments", ";".join(map(str, filament_jsons)),
+            "--arrange", "1",
             "--export-3mf", out_name] + [str(m) for m in models]
 
 
-def _write_preset(folder, exe, scope, name, printer):
+def _write_preset(folder, exe, scope, name, printer, number=""):
     """One preset, fully resolved, as a file the engine loads."""
     data = orca_presets.resolve_preset(exe, scope, name)
     if not data.get("default_filament_colour", True):
@@ -369,19 +350,29 @@ def _write_preset(folder, exe, scope, name, printer):
             exe, scope, name, keys=("printer_model", "printer_variant")))
     else:
         data["compatible_printers"] = [printer]
-    path = folder / f"{scope}.json"
+    path = folder / f"{scope}{number}.json"
     path.write_text(json.dumps(data, indent=1), encoding="utf-8")
     return path
 
 
-def create_from_presets(exe, printer, model_paths, target_path):
+# The build plate type OrcaSlicer's command line gives a new project, for
+# every printer (2.5.4).
+DEFAULT_BED_TYPE = "Cool Plate"
+
+
+def create_from_presets(exe, printer, model_paths, target_path, saved=None):
     """Create target_path from the models, on OrcaSlicer's own presets
-    for this printer. Returns plain-language notes; raises ProjectError.
+    for this printer or on settings the user saved for it (an entry of
+    saved_settings). Returns plain-language notes; raises ProjectError.
     """
     target = Path(target_path)
     models = [Path(m) for m in model_paths]
-    process, filament = orca_presets.default_presets(exe, printer)
-    if not process or not filament:
+    if saved:
+        process, filaments = saved["process"], saved["filaments"]
+    else:
+        process, filament = orca_presets.default_presets(exe, printer)
+        filaments = [filament] if filament else []
+    if not process or not filaments:
         raise ProjectError(
             f"OrcaSlicer has no print profile or no filament for {printer}, "
             "so a project cannot be built for it. Save one project for this "
@@ -391,8 +382,10 @@ def create_from_presets(exe, printer, model_paths, target_path):
         try:
             files = [_write_preset(staging, exe, scope, name, printer)
                      for scope, name in (("machine", printer),
-                                         ("process", process),
-                                         ("filament", filament))]
+                                         ("process", process))]
+            filament_files = [
+                _write_preset(staging, exe, "filament", name, printer, i + 1)
+                for i, name in enumerate(filaments)]
         except orca_presets.ProfileError as e:
             raise ProjectError(str(e))
         if any(step_mesh.is_step(m) for m in models):
@@ -400,7 +393,8 @@ def create_from_presets(exe, printer, model_paths, target_path):
                             "slicer's engine can read.")
         engine_models = step_mesh.meshable_models(models, staging)
         out_name = "built.3mf"
-        cmd = build_from_presets_command(exe, *files, engine_models, out_name)
+        cmd = build_from_presets_command(exe, *files, filament_files,
+                                         engine_models, out_name)
         build_job.stage("OrcaSlicer is reading the model and building the "
                         "project.")
         log_path = staging / "engine.log"
@@ -435,23 +429,44 @@ def create_from_presets(exe, printer, model_paths, target_path):
         entries[engine.MODEL_ENTRY] = set_objects_down(
             entries[engine.MODEL_ENTRY].decode("utf-8"), entries
         ).encode("utf-8")
-        engine.save_entries(target, entries)
+        # Finished and checked here, so that the projects folder only ever
+        # gets a good project, and no backup of a half-made one.
+        ready = staging / "ready.3mf"
+        engine.save_entries(ready, entries)
+        problems = engine.verify(ready, list(entries.keys()))
+        left_out = []
+        if not problems:
+            try:
+                session = ProjectSession(ready, slicer_exe=exe)
+                if saved:
+                    left_out = saved_settings.apply_changes(session, saved)
+                    session.save()
+            except ProjectError as e:
+                problems.append(str(e))
+        if problems:
+            raise ProjectError("The built project failed its check and was "
+                               "not kept: " + "; ".join(problems))
+        try:
+            shutil.copyfile(ready, target)
+        except OSError as e:
+            target.unlink(missing_ok=True)
+            raise ProjectError(f"The project could not be written ({e}).")
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    problems = engine.verify(target, list(entries.keys()))
-    if not problems:
-        try:
-            ProjectSession(target)
-        except ProjectError as e:
-            problems.append(str(e))
-    if problems:
-        target.unlink(missing_ok=True)
-        raise ProjectError("The built project failed its check and was not "
-                           "kept: " + "; ".join(problems))
     names = ", ".join(m.name for m in models)
-    return [f"Created {target.name} from {names} on OrcaSlicer's own "
-            f"presets for {printer} ({process}, {filament}), arranged on "
-            "the plate."]
+    if not saved:
+        return [f"Created {target.name} from {names} on OrcaSlicer's own "
+                f"presets for {printer} ({process}, {filaments[0]}), "
+                "arranged on the plate."]
+    notes = [f"Created {target.name} from {names} with your saved settings "
+             f"{saved['name']} ({process}, {', '.join(filaments)}), "
+             "arranged on the plate."]
+    if left_out:
+        notes.append(
+            "These saved settings could not be used, because the project "
+            "does not have them in this form: "
+            + ", ".join(map(settings_catalog.label_for, left_out)) + ".")
+    return notes
 
 
 def set_objects_down(model_xml, entries):

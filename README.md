@@ -156,10 +156,12 @@ be changed later under **Settings** and **Printers**.
 1. **Start a new print job** on the Home page. Choose the printer, then
    one or more STL, STEP or OBJ files with the file button, or type the
    full path of one. Several files go into one project.
-   Orca-Accessible-Wrapper builds the project and opens it. If you already have
-   a project for that printer, the newest one's settings are used;
-   otherwise OrcaSlicer's own. A large model can take a while, and the
-   page keeps telling you the time.
+   Orca-Accessible-Wrapper builds the project and opens it. It starts with
+   OrcaSlicer's defaults for the printer, or with settings you saved: in
+   an open project, go to **Printer and presets** and choose **Save these
+   settings under a name**. Your saved settings are then listed with the
+   printers, and each choice says which filament and build plate it gives.
+   A large model can take a while, and the page keeps telling you the time.
 
    Or **Open a project file** you saved earlier.
 
@@ -327,6 +329,7 @@ signing, what to check by hand and how to make a release.
     profiles and filaments.
   - `orca_engine.py`, `build_job.py`, `newjob.py` - slicing and building
     new projects with its engine.
+  - `saved_settings.py` - the settings a user saved under a name.
   - `toolpath.py`, `preview.py` - the layer-by-layer preview.
   - `viewport.py` - the 3D view of the plate.
   - `config_store.py` - the saved configuration.

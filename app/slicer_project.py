@@ -2765,6 +2765,33 @@ class ProjectSession:
 
     # --------------------------------------------------------------- saving
 
+    def _staged_settings(self):
+        """(project settings, changed keys per slot) with the staged settings
+        and preset switches in them; the session stays as it is.
+
+        The slots are the per-scope "differs from the system preset"
+        bookkeeping. Bambu Studio rebuilds a project's settings from the
+        preset IDs plus ONLY the keys registered here - an edited value
+        that is not registered is silently thrown away on open. One slot
+        per scope instance: [process, filament 1..n, machine]."""
+        # Deep copy: preset application edits inner lists.
+        settings = json.loads(json.dumps(self.settings))
+        diff = self._diff_slots(settings)
+        n = self.filament_count()
+        for change in self.pending:
+            if change["kind"] == "setting":
+                settings[change["key"]] = change["new"]
+                self._register_diff(diff, n, change)
+            elif change["kind"] == "preset":
+                self._apply_preset(settings, diff, n, change)
+        return settings, diff
+
+    def settings_with_staged(self):
+        """(project settings, the keys that differ from the presets), staged
+        changes included."""
+        settings, diff = self._staged_settings()
+        return settings, set().union(*diff)
+
     def save(self):
         """Apply all staged changes and write the file safely.
 
@@ -2784,28 +2811,14 @@ class ProjectSession:
 
         model_xml = self.model_xml
         ms_xml = self.ms_xml
-        # Deep copy: preset application edits inner lists, and the live
-        # session state must stay untouched until the save is verified.
-        settings = json.loads(json.dumps(self.settings))
-        # The per-scope "differs from the system preset" bookkeeping.
-        # Bambu Studio rebuilds a project's settings from the preset IDs
-        # plus ONLY the keys registered here - an edited value that is
-        # not registered is silently thrown away on open. One slot per
-        # scope instance: [process, filament 1..n, machine].
-        diff = self._diff_slots(settings)
-        n = self.filament_count()
+        settings, diff = self._staged_settings()
         entries_work = dict(self.entries)
         ms_xml, slot_to_id = self._apply_new_plates(ms_xml)
 
         for change in self.pending:
-            if change["kind"] == "setting":
-                settings[change["key"]] = change["new"]
-                self._register_diff(diff, n, change)
-            elif change["kind"] == "replate_new":
+            if change["kind"] == "replate_new":
                 model_xml, ms_xml = self._apply_replate_new(
                     model_xml, ms_xml, change, slot_to_id)
-            elif change["kind"] == "preset":
-                self._apply_preset(settings, diff, n, change)
             elif change["kind"] in ("move", "rotate", "scale", "tilt",
                                     "stretch", "orient"):
                 model_xml = self._apply_transform_change(model_xml, change)

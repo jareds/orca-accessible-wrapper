@@ -47,28 +47,6 @@ class RemoveObjectsTests(unittest.TestCase):
         self.assertEqual(len(ProjectSession(self.project).objects()), 2)
 
 
-class FindDonorTests(unittest.TestCase):
-
-    def setUp(self):
-        self.sandbox = support.make_sandbox()
-        self.project = support.copy_test_project(self.sandbox)
-
-    def tearDown(self):
-        shutil.rmtree(self.sandbox, ignore_errors=True)
-
-    def test_finds_the_matching_printer(self):
-        junk = self.sandbox / "junk.3mf"
-        junk.write_text("not a zip at all")
-        gone = self.sandbox / "deleted.3mf"
-        donor = newjob.find_donor([junk, gone, self.project],
-                                  "Bambu Lab H2C 0.4 nozzle")
-        self.assertEqual(donor, self.project)
-
-    def test_no_project_for_that_printer_means_none(self):
-        self.assertIsNone(newjob.find_donor(
-            [self.project], "Bambu Lab X1 Carbon 0.4 nozzle"))
-
-
 class UniqueTargetTests(unittest.TestCase):
 
     def test_never_clobbers(self):
@@ -330,8 +308,8 @@ class FromPresetsTests(unittest.TestCase):
     def build(self, script_args=None):
         script = support.make_fake_export(self.sandbox)
 
-        def command(exe, machine, process, filament, models, out):
-            for path in (machine, process, filament):
+        def command(exe, machine, process, filaments, models, out):
+            for path in (machine, process, *filaments):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self.loaded[data["type"]] = data
             return [sys.executable] + (script_args or
