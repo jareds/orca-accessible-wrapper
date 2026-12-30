@@ -17,7 +17,8 @@ several slicers and can send prints. This fork does neither.
 window and the installer have not been tried on Windows since the fork.
 G-code from this fork has been printed on one printer so far, a Bambu Lab
 A1 mini, and that worked. For any other printer, check the first file in
-another program before you print it. What is still to do is in `TASKS.md`.
+another program before you print it. What is still to do is in the
+[GitHub issues](https://github.com/jareds/orca-accessible-wrapper/issues).
 
 ## Contents
 

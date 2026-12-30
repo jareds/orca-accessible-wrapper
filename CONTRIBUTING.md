@@ -15,6 +15,18 @@ contribution is judged by that purpose first.
 2. **Every hand-found bug becomes a permanent test first.** Then the
    fix. The suite is stdlib-only, offline and hermetic; keep it so.
 
+## Choosing what to work on
+
+Work starts from a [GitHub issue](https://github.com/jareds/orca-accessible-wrapper/issues).
+
+- The priority labels say what comes first. `blocked` and
+  `needs decision` mean that something else has to happen before the
+  work starts.
+- Write "Closes #" and the issue's number in the pull request, so that
+  merging it closes the issue. Write "Part of #" if some of it is left.
+- What turns up along the way and belongs to another change gets its own
+  issue.
+
 ## Working on the code
 
 - Set up with [mise](https://mise.jdx.dev): `mise trust`, `mise install`,
