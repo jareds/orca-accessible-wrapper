@@ -57,6 +57,26 @@ What the tests cannot see. Nobody has done this for this fork yet:
   Windows firewall, and open the address it prints from another machine.
 - Uninstall it: the projects folder and the settings stay.
 
+## Making a release
+
+1. Change the version in `app/version.py`, in a pull request, and merge it.
+2. Tag that commit on `main` and push the tag, here for version 0.1.0:
+
+       git tag v0.1.0
+       git push origin v0.1.0
+
+3. GitHub checks that the tag is the version, runs the tests, builds the
+   installer and makes a **draft** release with the installer and its
+   checksum (`.github/workflows/release.yml`). It takes about ten minutes.
+4. Open the draft on the releases page. Install that installer, go through
+   the list above, write what is new, and publish.
+
+If something is wrong, delete the draft and the tag, fix it on `main` and
+start again. Once a version is published, give the next one a new number.
+
+The text of the draft is `release-notes.md`. The versions 1.0.0 to 1.4.1
+cannot be used: AccessSlice's tags for them are in this repository.
+
 ## Code signing
 
 Signing attaches a certificate to both programs, the installer and the

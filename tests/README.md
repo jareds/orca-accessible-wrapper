@@ -204,6 +204,8 @@ The checks against the real OrcaSlicer run when it is installed.
 - **GitHub's test run** (`test_run_tests.py`): skipped tests counted by
   reason, and a run that skipped a test it must not skip, or found no
   tests, does not pass.
+- **Publishing** (`test_release.py`): the version tag, and rules for the
+  workflows on GitHub.
 - **No private data** (`test_no_private_data.py`): no private
   network address and no printer-serial-shaped token in any tracked
   text file; no path into a user's own Windows profile in the public

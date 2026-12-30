@@ -13,8 +13,11 @@ It is a fork of
 Adilovic, developed separately since December 2026. AccessSlice works with
 several slicers and can send prints. This fork does neither.
 
-**This is an early version.** There is no ready-made installer, and the
-window and the installer have not been tried on Windows since the fork.
+**This is an early version.** Installers for Windows are on the
+[releases page](https://github.com/jareds/orca-accessible-wrapper/releases);
+if there is none yet, set the program up from its source code. The
+installers are not signed, so Windows may warn you about them. The window
+and the installer have not been tried by hand on Windows since the fork.
 G-code from this fork has been printed on one printer so far, a Bambu Lab
 A1 mini, and that worked. For any other printer, check the first file in
 another program before you print it. What is still to do is in the
@@ -72,8 +75,12 @@ Known problems:
 
 ## Getting started on Windows
 
-You need Windows 10 or 11, 64-bit. For now the program is run from its
-source code, which takes a few commands in a terminal:
+You need Windows 10 or 11, 64-bit. If the
+[releases page](https://github.com/jareds/orca-accessible-wrapper/releases)
+has an installer, download and run it, and install OrcaSlicer 2.5.4 too.
+
+To run the program from its source code takes a few commands in a
+terminal:
 
 1. Install [mise](https://mise.jdx.dev), which fetches everything else.
 2. Download this project's source code and open a terminal **as
@@ -283,7 +290,7 @@ On Windows, after `mise run bootstrap`:
 The first makes the program in `packaging\dist\Orca-Accessible-Wrapper\` and
 the installer `packaging\output\Orca-Accessible-Wrapper-Setup-<version>.exe`;
 the second tests the built program. `packaging/README.md` covers code
-signing and what to check by hand.
+signing, what to check by hand and how to make a release.
 
 ### Project layout
 
