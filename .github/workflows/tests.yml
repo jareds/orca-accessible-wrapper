@@ -8,6 +8,9 @@
 name: Tests
 
 on:
+  # For the workflows that publish an installer: they run these tests on
+  # their own commit and get the installer that was tested.
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -18,7 +21,9 @@ permissions:
 concurrency:
   # A new push to a pull request replaces the run before it. On main
   # every commit is tested to the end.
-  group: tests-${{ github.event.pull_request.number || github.sha }}
+  # A workflow that calls this one has its own name here, so it does not
+  # stop the run of the same commit on main.
+  group: tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -75,3 +80,11 @@ jobs:
       - name: Test the built program
         if: ${{ !cancelled() }}
         run: mise run test:ci tests.test_packaged --must-run "packaged build"
+      - name: Keep the installer for publishing
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: packaging/output/Orca-Accessible-Wrapper-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
