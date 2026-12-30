@@ -1,4 +1,5 @@
-# The tests, on every pull request and every push to main.
+# The tests, on every pull request. After a merge to main they run as part
+# of development-build.yml.
 #
 # A pull request can hold anyone's code. So this workflow may only read
 # the repository, uses no secrets, and must never use the
@@ -12,8 +13,6 @@ on:
   # their own commit and get the installer that was tested.
   workflow_call:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read

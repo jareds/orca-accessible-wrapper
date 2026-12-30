@@ -54,7 +54,8 @@ a = Analysis(
     [str(APP / "orca_accessible_wrapper_window.py")],
     pathex=[str(APP), str(ROOT / "tools")],
     binaries=binaries,
-    datas=datas,
+    # build.json: the commit it is built from, for app\version.py.
+    datas=datas + [(str(ROOT / "packaging" / "build" / "build.json"), ".")],
     # Reached through sys.path tricks PyInstaller's import scan cannot
     # follow.
     hiddenimports=["edit_bambu_3mf", "webview.platforms.edgechromium",

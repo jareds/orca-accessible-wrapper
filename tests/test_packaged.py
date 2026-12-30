@@ -138,6 +138,8 @@ class TestPackagedProgram(unittest.TestCase):
         status, _h, body = self.request("GET", "/diagnostics")
         self.assertEqual(status, 200)
         self.assertIn(f"Orca-Accessible-Wrapper version {VERSION}", body)
+        self.assertRegex(body, "(development build of|built from) commit "
+                               "[0-9a-f]{7}")
         self.assertIn("serving without a window", body)
         # The STEP kernel really loads inside the bundle (its DLLs and
         # the .pyd travelled, and nothing needs numpy).
@@ -168,6 +170,7 @@ class TestPackagedProgram(unittest.TestCase):
                                    "little")
         self.assertEqual(subsystem, 2)
         self.assertIn(VERSION.encode("utf-16-le"), data)
+        self.assertIn(" commit ".encode("utf-16-le"), data)
 
 
 if __name__ == "__main__":
