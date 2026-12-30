@@ -24,6 +24,7 @@ import geometry
 import layer_events
 import orca_engine
 import orca_program
+import settings_catalog
 from version import VERSION
 import step_mesh
 import toolpath
@@ -857,7 +858,9 @@ def _control_html(key, value, control, options, field_name=None,
     if control == "select":
         opts = list(options or [])
         if not any(v == str(value) for v, _ in opts):
-            opts.insert(0, (str(value), f"Current value: {value}"))
+            meaning = settings_catalog.FOREIGN_VALUES.get(str(value))
+            opts.insert(0, (str(value), f"Current value: {value}"
+                            + (f" - {meaning}" if meaning else "")))
         rendered = "".join(
             f'<option value="{esc(v)}"'
             + (" selected" if v == str(value) else "")
@@ -1480,8 +1483,7 @@ def render_infill_question(session, return_to, msg=None):
     """Bambu Studio's 100%-infill dialog, as an accessible page.
 
     Mirrors Studio's own wording and its two actions exactly (screenshot
-    2026-08-26): Yes switches the pattern to rectilinear (stored value
-    zig-zag), No resets the density to the print profile's default.
+    2026-08-26): Yes switches the pattern to rectilinear, No resets the density to the print profile's default.
     Yes is focused first, like Studio's dialog.
     """
     conflict = session.infill_conflict()
@@ -1491,7 +1493,8 @@ def render_infill_question(session, return_to, msg=None):
                     f"answer.</p><p><a href='{esc(return_to)}'>Back to "
                     "the editor</a></p>")
     default = session.default_infill_density()
-    pattern = conflict["pattern"].capitalize()
+    pattern = session.catalog.option_name(session.PATTERN_KEY,
+                                          conflict["pattern"])
     body = f"""
 <h1>Question from the slicer</h1>
 <p>{esc(pattern)} infill pattern doesn't support 100% density.<br>

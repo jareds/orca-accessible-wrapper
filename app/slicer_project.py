@@ -65,10 +65,10 @@ class ProjectSession:
     """
 
     # The keys the 100%-infill question works on, and the pattern
-    # that is safe at 100% (Bambu Studio's GUI calls it Rectilinear).
+    # that is safe at 100%.
     PATTERN_KEY = "sparse_infill_pattern"
     DENSITY_KEY = "sparse_infill_density"
-    SOLID_PATTERN = "zig-zag"
+    SOLID_PATTERN = "rectilinear"
 
     def __init__(self, path, slicer_exe=None):
         self.path = Path(path)
@@ -2526,10 +2526,13 @@ class ProjectSession:
 
     # Sparse infill patterns that print correctly at 100% density.
     # Bambu Studio's dialog fires for the others; "zig-zag" is what its
-    # GUI calls Rectilinear, and OrcaSlicer's engine reads it as its own
-    # "rectilinear" (checked in 2.5.4's G-code, 2026-12-28).
+    # files call Rectilinear, and OrcaSlicer's engine reads it as its own
+    # "rectilinear" (checked in 2.5.4's G-code, 2026-12-28). The last
+    # row can fill top surfaces, so it can fill everything.
     SOLID_OK_PATTERNS = {"rectilinear", "zig-zag", "alignedrectilinear",
-                         "concentric", "line"}
+                         "concentric", "line", "zigzag",
+                         "hilbertcurve", "archimedeanchords",
+                         "octagramspiral"}
 
     def infill_conflict(self):
         """OrcaSlicer's 100%-infill conflict, or None.

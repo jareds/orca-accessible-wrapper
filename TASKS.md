@@ -18,16 +18,12 @@ Nothing has been tried on Windows since the fork.
 - Fix what turns up, then update the notes in `README.md` and
   `packaging/README.md` that say Windows is untested.
 
-## 2. Run the tests on every pull request
+## 2. Require the tests before merging
 
-The workflow is written: `.github/workflows/tests.yml`. It has not run
-on GitHub yet.
+The tests run on Linux and Windows for every pull request.
 
-- Open a pull request and see both checks, Linux and Windows, pass. The
-  Windows one is the first time the tests and the build run on Windows
-  since the fork, so expect something to turn up.
-- Then require both checks before a pull request can be merged: on
-  GitHub, a branch rule for `main`.
+- Require both checks before a pull request can be merged: on GitHub, a
+  branch rule for `main`.
 
 ## 3. Check the file upload with a screen reader
 
@@ -84,18 +80,20 @@ modelled on Bambu Studio. Every setting in a project can be found on the
 All settings tab, but in a test project with OrcaSlicer 2.5.4 only about
 100 of 757 had a plain name and explanation.
 
-- First, add the dropdown choices that are missing. They cannot be
-  reached at all, because All settings uses the same lists. Found so
-  far: seam position "aligned back", and at least ten infill patterns,
-  among them 3D honeycomb, quarter cubic, Hilbert curve and lateral
-  lattice. Check every dropdown, not only these two.
-- Find out whether OrcaSlicer's own names, explanations and allowed
-  values can be read from the program or its source code. Use them where
-  there is no plain-language text yet, and keep ours where it is better.
+The dropdowns there are now offer all of OrcaSlicer's choices, and a test
+finds what a new version adds (`tests/test_orca_choices.py`).
+
+- Make dropdowns of the other settings with fixed choices, such as
+  support style, wall order and the solid infill pattern. They are text
+  fields, so the exact word has to be known.
+  `scripts/read_orca_choices.py` already reads their choices and
+  OrcaSlicer's names for them.
+- Read OrcaSlicer's own names and explanations of the settings from its
+  source code in the same way. Use them where there is no plain-language
+  text yet, and keep ours where it is better.
 - Put each print setting on the tab where OrcaSlicer has it. 88 of 426,
   flow rate among them, are only on All settings. Some of those are
   internal bookkeeping and can stay there.
-- Add a test that finds missing choices when OrcaSlicer is updated.
 
 ## 6. Speeds for single objects
 

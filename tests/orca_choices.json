@@ -1,0 +1,475 @@
+{
+ "version": "2.5.4",
+ "choices": {
+  "adaptive_infill_gradient": {
+   "linear": "Linear",
+   "quadratic": "Quadratic",
+   "exponential": "Exponential"
+  },
+  "adaptive_infill_mode": {
+   "disabled": "Disabled",
+   "distance_warp": "Distance warp",
+   "smooth_blend": "Smooth blend",
+   "stepped_shells": "Stepped shells",
+   "lobes": "Lobes",
+   "normal_z": "Normal Z",
+   "normal_y": "Normal Y",
+   "normal_x": "Normal X"
+  },
+  "bed_exclude_volume_mode": {
+   "shared": "shared",
+   "toolhead_offset": "toolhead_offset",
+   "per_extruder": "per_extruder"
+  },
+  "bed_temperature_formula": {
+   "by_first_filament": "By First filament",
+   "by_highest_temp": "By Highest Temp"
+  },
+  "belt_slice_rotation": {
+   "none": "none",
+   "x": "x",
+   "y": "y",
+   "z": "z"
+  },
+  "bottom_surface_fill_order": {
+   "default": "Default",
+   "outward": "Outward",
+   "inward": "Inward"
+  },
+  "bottom_surface_pattern": {
+   "monotonic": "Monotonic",
+   "monotonicline": "Monotonic line",
+   "rectilinear": "Rectilinear",
+   "alignedrectilinear": "Aligned Rectilinear",
+   "concentric": "Concentric",
+   "spiralinset": "Spiral Inset",
+   "hilbertcurve": "Hilbert Curve",
+   "archimedeanchords": "Archimedean Chords",
+   "octagramspiral": "Octagram Spiral"
+  },
+  "brim_type": {
+   "auto_brim": "Auto",
+   "brim_ears": "Mouse ear",
+   "painted": "Painted",
+   "outer_only": "Outer brim only",
+   "inner_only": "Inner brim only",
+   "outer_and_inner": "Outer and inner brim",
+   "no_brim": "No-brim",
+   "leading_edge_only": "Leading edge only"
+  },
+  "center_of_surface_pattern": {
+   "each_surface": "Each Surface",
+   "each_model": "Each Model",
+   "each_assembly": "Each Assembly"
+  },
+  "config_compatibility": {
+   "disable": "Bail out on unknown configuration values",
+   "enable": "Enable reading unknown configuration values by verbosely substituting them with defaults.",
+   "enable_silent": "Enable reading unknown configuration values by silently substituting them with defaults."
+  },
+  "counterbore_hole_bridging": {
+   "none": "None",
+   "partiallybridge": "Partially bridged",
+   "sacrificiallayer": "Sacrificial layer"
+  },
+  "curr_bed_type": {
+   "Cool Plate": "Smooth Cool Plate",
+   "Engineering Plate": "Engineering Plate",
+   "High Temp Plate": "Smooth High Temp Plate",
+   "Textured PEI Plate": "Textured PEI Plate",
+   "Textured Cool Plate": "Textured Cool Plate",
+   "Supertack Plate": "Cool Plate (SuperTack)"
+  },
+  "default_nozzle_volume_type": {
+   "Standard": "Standard",
+   "High Flow": "High Flow",
+   "Hybrid": "Hybrid",
+   "TPU High Flow": "TPU High Flow",
+   "E3D High Flow": "E3D High Flow",
+   "Extra High Flow": "Extra High Flow"
+  },
+  "display_orientation": {
+   "landscape": " ",
+   "portrait": " "
+  },
+  "dont_filter_internal_bridges": {
+   "disabled": "Filter",
+   "limited": "Limited filtering",
+   "nofilter": "No filtering"
+  },
+  "draft_shield": {
+   "disabled": "Disabled",
+   "enabled": "Enabled"
+  },
+  "enable_arc_fitting": {
+   "disabled": "Disabled",
+   "enabled": "Enabled",
+   "sparse_infill": "Sparse infill only"
+  },
+  "enable_extra_bridge_layer": {
+   "disabled": "Disabled",
+   "external_bridge_only": "External bridge only",
+   "internal_bridge_only": "Internal bridge only",
+   "apply_to_all": "Apply to all"
+  },
+  "enable_power_loss_recovery": {
+   "printer_configuration": "Printer configuration",
+   "enable": "Enable",
+   "disable": "Disable"
+  },
+  "ensure_vertical_shell_thickness": {
+   "none": "None",
+   "ensure_critical_only": "Critical Only",
+   "ensure_moderate": "Moderate",
+   "ensure_all": "All"
+  },
+  "extruder_nozzle_volume_type": {
+   "Standard": "Standard",
+   "High Flow": "High Flow",
+   "TPU High Flow": "TPU High Flow",
+   "E3D High Flow": "E3D High Flow",
+   "Extra High Flow": "Extra High Flow"
+  },
+  "extruder_type": {
+   "Direct Drive": "Direct Drive",
+   "Bowden": "Bowden"
+  },
+  "fan_direction": {
+   "undefine": "Undefined",
+   "left": "Left",
+   "right": "Right",
+   "both": "Both"
+  },
+  "filament_map_mode": {
+   "Auto For Flush": "Auto For Flush",
+   "Auto For Match": "Auto For Match",
+   "Manual": "Manual",
+   "Nozzle Manual": "Nozzle Manual",
+   "Default": "Default"
+  },
+  "first_layer_sequence_choice": {
+   "Auto": "Auto",
+   "Customize": "Customize"
+  },
+  "fuzzy_skin": {
+   "none": "Painted only",
+   "external": "Contour",
+   "hole": "Hole",
+   "all": "Contour and hole",
+   "allwalls": "All walls",
+   "disabled_fuzzy": "Disabled"
+  },
+  "fuzzy_skin_mode": {
+   "displacement": "Displacement",
+   "extrusion": "Extrusion",
+   "combined": "Combined"
+  },
+  "fuzzy_skin_noise_type": {
+   "classic": "Classic",
+   "perlin": "Perlin",
+   "billow": "Billow",
+   "ridgedmulti": "Ridged Multifractal",
+   "voronoi": "Voronoi",
+   "ripple": "Ripple"
+  },
+  "gap_fill_target": {
+   "everywhere": "Everywhere",
+   "topbottom": "Top and bottom surfaces",
+   "nowhere": "Nowhere"
+  },
+  "gcode_flavor": {
+   "marlin": "Marlin (legacy)",
+   "klipper": "Klipper",
+   "reprapfirmware": "RepRapFirmware",
+   "repetier": "Repetier",
+   "marlin2": "Marlin 2"
+  },
+  "host_type": {
+   "prusalink": "PrusaLink",
+   "prusaconnect": "PrusaConnect",
+   "octoprint": "Octo/Klipper",
+   "duet": "Duet",
+   "ultimaker": "UltiMaker",
+   "flashair": "FlashAir",
+   "astrobox": "AstroBox",
+   "repetier": "Repetier",
+   "mks": "MKS",
+   "esp3d": "ESP3D",
+   "crealityprint": "CrealityPrint",
+   "obico": "Obico",
+   "flashforge": "Flashforge",
+   "simplyprint": "SimplyPrint",
+   "elegoolink": "Elegoo Link",
+   "3dprinteros": "3DPrinterOS",
+   "moonraker": "Moonraker (Klipper)"
+  },
+  "imex_tool_layout": {
+   "front-left": "Front-left",
+   "front-right": "Front-right",
+   "rear-left": "Rear-left",
+   "rear-right": "Rear-right"
+  },
+  "imex_viz_theme": {
+   "standard": "Standard",
+   "deuteranopia": "Deuteranopia / Protanopia (red-green)",
+   "tritanopia": "Tritanopia (blue-yellow)",
+   "high_contrast": "High Contrast"
+  },
+  "input_shaping_type": {
+   "Default": "Default",
+   "MZV": "MZV",
+   "ZV": "ZV",
+   "ZVD": "ZVD",
+   "ZVDD": "ZVDD",
+   "ZVDDD": "ZVDDD",
+   "EI": "EI",
+   "EI2": "EI2",
+   "2HUMP_EI": "2HUMP_EI",
+   "EI3": "EI3",
+   "3HUMP_EI": "3HUMP_EI",
+   "DAA": "DAA",
+   "Disable": "Disable"
+  },
+  "internal_solid_infill_pattern": {
+   "monotonic": "Monotonic",
+   "monotonicline": "Monotonic line",
+   "rectilinear": "Rectilinear",
+   "alignedrectilinear": "Aligned Rectilinear",
+   "concentric": "Concentric",
+   "spiralinset": "Spiral Inset",
+   "hilbertcurve": "Hilbert Curve",
+   "archimedeanchords": "Archimedean Chords",
+   "octagramspiral": "Octagram Spiral"
+  },
+  "ironing_pattern": {
+   "rectilinear": "Rectilinear",
+   "concentric": "Concentric"
+  },
+  "ironing_type": {
+   "no ironing": "No ironing",
+   "top": "All top surfaces",
+   "topmost": "Topmost surface only",
+   "solid": "All solid layers"
+  },
+  "material_print_speed": {
+   "slow": " ",
+   "fast": " "
+  },
+  "nozzle_type": {
+   "undefine": "Undefined",
+   "hardened_steel": "Hardened steel",
+   "stainless_steel": "Stainless steel",
+   "tungsten_carbide": "Tungsten carbide",
+   "brass": "Brass"
+  },
+  "nozzle_volume_type": {
+   "Standard": "Standard",
+   "High Flow": "High Flow",
+   "Hybrid": "Hybrid",
+   "TPU High Flow": "TPU High Flow",
+   "E3D High Flow": "E3D High Flow",
+   "Extra High Flow": "Extra High Flow"
+  },
+  "other_layers_sequence_choice": {
+   "Auto": "Auto",
+   "Customize": "Customize"
+  },
+  "overhang_fan_threshold": {
+   "0%": "0%",
+   "10%": "10%",
+   "25%": "25%",
+   "50%": "50%",
+   "75%": "75%",
+   "95%": "95%"
+  },
+  "prime_volume_mode": {
+   "Default": "Default",
+   "Saving": "Saving",
+   "Fast": "Fast"
+  },
+  "print_order": {
+   "default": "Default",
+   "as_obj_list": "As object list",
+   "best_of": "Best of all (shortest path)",
+   "snake": "Snake"
+  },
+  "print_sequence": {
+   "by layer": "By layer",
+   "by object": "By object"
+  },
+  "printer_structure": {
+   "undefine": "Undefined",
+   "corexy": "CoreXY",
+   "i3": "I3",
+   "hbot": "Hbot",
+   "delta": "Delta"
+  },
+  "printer_technology": {
+   "FFF": "FFF",
+   "SLA": "SLA"
+  },
+  "printhost_authorization_type": {
+   "key": "API key",
+   "user": "HTTP digest"
+  },
+  "retract_lift_enforce": {
+   "All Surfaces": "All Surfaces",
+   "Top Only": "Top Only",
+   "Bottom Only": "Bottom Only",
+   "Top and Bottom": "Top and Bottom"
+  },
+  "seam_position": {
+   "nearest": "Nearest",
+   "aligned": "Aligned",
+   "aligned_back": "Aligned back",
+   "back": "Back",
+   "random": "Random"
+  },
+  "seam_slope_type": {
+   "none": "None",
+   "external": "Contour",
+   "all": "Contour and hole"
+  },
+  "skirt_type": {
+   "combined": "Combined",
+   "perobject": "Per object"
+  },
+  "slicing_mode": {
+   "regular": "Regular",
+   "even_odd": "Even-odd",
+   "close_holes": "Close holes"
+  },
+  "sparse_infill_pattern": {
+   "rectilinear": "Rectilinear",
+   "alignedrectilinear": "Aligned Rectilinear",
+   "zigzag": "Zig Zag",
+   "crosszag": "Cross Zag",
+   "lockedzag": "Locked Zag",
+   "line": "Line",
+   "grid": "Grid",
+   "triangles": "Triangles",
+   "tri-hexagon": "Tri-hexagon",
+   "cubic": "Cubic",
+   "adaptivecubic": "Adaptive Cubic",
+   "quartercubic": "Quarter Cubic",
+   "supportcubic": "Support Cubic",
+   "lightning": "Lightning",
+   "honeycomb": "Honeycomb",
+   "3dhoneycomb": "3D Honeycomb",
+   "lateral-honeycomb": "Lateral Honeycomb",
+   "lateral-lattice": "Lateral Lattice",
+   "crosshatch": "Cross Hatch",
+   "tpmsd": "TPMS-D",
+   "tpmsfk": "TPMS-FK",
+   "gyroid": "Gyroid",
+   "concentric": "Concentric",
+   "hilbertcurve": "Hilbert Curve",
+   "archimedeanchords": "Archimedean Chords",
+   "octagramspiral": "Octagram Spiral"
+  },
+  "support_base_pattern": {
+   "default": "Default",
+   "rectilinear": "Rectilinear",
+   "rectilinear-grid": "Rectilinear grid",
+   "honeycomb": "Honeycomb",
+   "lightning": "Lightning",
+   "hollow": "Hollow"
+  },
+  "support_interface_pattern": {
+   "auto": "Default",
+   "rectilinear": "Rectilinear",
+   "concentric": "Concentric",
+   "spiralinset": "Spiral Inset",
+   "rectilinear_interlaced": "Rectilinear Interlaced",
+   "grid": "Grid"
+  },
+  "support_ironing_pattern": {
+   "rectilinear": "Rectilinear",
+   "concentric": "Concentric"
+  },
+  "support_pillar_connection_mode": {
+   "zigzag": " ",
+   "cross": " ",
+   "dynamic": " "
+  },
+  "support_style": {
+   "default": "Default (Grid/Organic)",
+   "grid": "Grid",
+   "snug": "Snug",
+   "organic": "Organic",
+   "tree_slim": "Tree Slim",
+   "tree_strong": "Tree Strong",
+   "tree_hybrid": "Tree Hybrid"
+  },
+  "support_type": {
+   "normal(auto)": "Normal (auto)",
+   "tree(auto)": "Tree (auto)",
+   "normal(manual)": "Normal (manual)",
+   "tree(manual)": "Tree (manual)"
+  },
+  "thumbnails_format": {
+   "PNG": "PNG",
+   "JPG": "JPG",
+   "QOI": "QOI",
+   "BTT_TFT": "BTT TT",
+   "COLPIC": "ColPic"
+  },
+  "timelapse_type": {
+   "0": "Traditional",
+   "1": "Smooth"
+  },
+  "toolchange_ordering": {
+   "default": "Default",
+   "cyclic": "Cyclic"
+  },
+  "top_surface_expansion_direction": {
+   "inward_and_outward": "Inward and Outward",
+   "inward": "Inward",
+   "outward": "Outward"
+  },
+  "top_surface_fill_order": {
+   "default": "Default",
+   "outward": "Outward",
+   "inward": "Inward"
+  },
+  "top_surface_pattern": {
+   "monotonic": "Monotonic",
+   "monotonicline": "Monotonic line",
+   "rectilinear": "Rectilinear",
+   "alignedrectilinear": "Aligned Rectilinear",
+   "concentric": "Concentric",
+   "spiralinset": "Spiral Inset",
+   "hilbertcurve": "Hilbert Curve",
+   "archimedeanchords": "Archimedean Chords",
+   "octagramspiral": "Octagram Spiral"
+  },
+  "wall_direction": {
+   "ccw": "Counter clockwise",
+   "cw": "Clockwise"
+  },
+  "wall_generator": {
+   "classic": "Classic",
+   "arachne": "Arachne"
+  },
+  "wall_sequence": {
+   "inner wall/outer wall": "Inner/Outer",
+   "outer wall/inner wall": "Outer/Inner",
+   "inner-outer-inner wall": "Inner/Outer/Inner"
+  },
+  "wipe_tower_type": {
+   "type1": "Type 1",
+   "type2": "Type 2"
+  },
+  "wipe_tower_wall_type": {
+   "rectangle": "Rectangle",
+   "cone": "Cone",
+   "rib": "Rib"
+  },
+  "z_hop_types": {
+   "Auto Lift": "Auto",
+   "Normal Lift": "Normal",
+   "Slope Lift": "Slope",
+   "Spiral Lift": "Spiral"
+  }
+ }
+}

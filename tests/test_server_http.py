@@ -694,7 +694,8 @@ class EndToEndTests(unittest.TestCase):
         session = server.state["session"]
         staged = {c["key"]: c["new"] for c in session.pending
                   if c["kind"] == "setting"}
-        self.assertEqual(staged.get("sparse_infill_pattern"), "zig-zag")
+        self.assertEqual(staged.get("sparse_infill_pattern"),
+                         "rectilinear")
         # Answered: the conflict is gone.
         self.assertIsNone(session.infill_conflict())
 

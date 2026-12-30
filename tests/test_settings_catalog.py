@@ -49,9 +49,9 @@ class CatalogAuditTests(unittest.TestCase):
         entry = sc.curated_entry("sparse_infill_pattern")
         values = {v for v, _label in entry[5]}
         # The project's own value and the 100%-dialog answer must be
-        # selectable, with Bambu's exact stored spellings.
+        # selectable, with the exact stored spellings.
         self.assertIn("grid", values)
-        self.assertIn("zig-zag", values)
+        self.assertIn(self.session.SOLID_PATTERN, values)
         self.assertIn("alignedrectilinear", values)
         self.assertIn(self.session.settings["sparse_infill_pattern"], values)
 

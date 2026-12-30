@@ -316,7 +316,8 @@ signing and what to check by hand.
   from other slicers, before the fork.
 - `packaging/` - the PyInstaller spec, the Inno Setup script, the
   build script and the icon.
-- `scripts/` - the OrcaSlicer download for Linux.
+- `scripts/` - the OrcaSlicer downloads, the test run on GitHub, and the
+  list of OrcaSlicer's own choices.
 - `tools/` - the 3MF text-editing tool.
 - `mise.toml` - the development tasks.
 
