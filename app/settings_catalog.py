@@ -910,16 +910,32 @@ OBJECT_COMPANION_KEYS = {
                               "skin_infill_density"),
 }
 
+# What OrcaSlicer reads from a single object; it takes everything else
+# from the project, whatever the object says. Read from its source code by
+# scripts/read_orca_object_settings.py. The two print_extruder keys say
+# which nozzle each value of a list is for.
+OBJECT_SETTINGS = frozenset(json.loads(
+    Path(__file__).with_name("orca_object_settings.json")
+    .read_text(encoding="utf-8"))["settings"]) - {
+        "print_extruder_id", "print_extruder_variant"}
+
+# The speeds on an object's page. The speeds of the first layer are not
+# among OBJECT_SETTINGS: they are the project's for every object.
+OBJECT_SPEED_KEYS = (
+    "outer_wall_speed", "inner_wall_speed", "sparse_infill_speed",
+    "internal_solid_infill_speed", "top_surface_speed",
+)
+
 # The shortlist offered up front on the per-object settings page -
 # the settings Studio's own object panel surfaces most prominently.
-# Only keys present in the open project with scalar values are shown;
-# every other scalar key is reachable through the page's search.
+# Only keys present in the open project are shown; every other one an
+# object can have is reachable through the page's search.
 OBJECT_CURATED_KEYS = (
     "sparse_infill_density", "sparse_infill_pattern", "wall_loops",
     "top_shell_layers", "bottom_shell_layers", "enable_support",
     "support_type", "support_threshold_angle", "seam_position",
     "ironing_type", "brim_type",
-)
+) + OBJECT_SPEED_KEYS
 
 # Fields whose value is millimetres or a percentage ("mm or %" in the
 # slicer GUI). A large bare number typed here triggers the same

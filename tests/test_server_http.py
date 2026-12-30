@@ -616,6 +616,16 @@ class EndToEndTests(unittest.TestCase):
 
     # ------------------------------------- the Studio-parity questions
 
+    def test_28b_an_objects_speed_is_checked_in_words(self):
+        session = server.state["session"]
+        before = list(session.pending)
+        status, headers, body = post("/project/object/2",
+                                     obj__outer_wall_speed="fast",
+                                     base__obj__outer_wall_speed="200")
+        said = body if status == 200 else location_of(headers)
+        self.assertIn("Outer wall speed takes a number", said)
+        self.assertEqual(session.pending, before)
+
     def test_29_flushing_page_renders_the_grid(self):
         status, _headers, body = get("/project/flushing")
         self.assertEqual(status, 200)

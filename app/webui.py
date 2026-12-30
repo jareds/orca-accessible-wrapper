@@ -1979,8 +1979,8 @@ def render_object_page(session, objectid, q="", msg=None):
 
     An override applies to this one object; everything else keeps the
     project-wide value. Existing overrides are editable and removable;
-    a curated shortlist plus a search over every scalar setting lets
-    new overrides be added. All staged and saved like any other change.
+    a curated shortlist plus a search over everything OrcaSlicer reads
+    from an object lets new overrides be added. All staged and saved like any other change.
     """
     objs = {o["id"]: o for o in session.objects()}
     o = objs[objectid]
@@ -2021,10 +2021,16 @@ def render_object_page(session, objectid, q="", msg=None):
         return ("Changing this also sets " + " and ".join(comps)
                 + " for this object, exactly as the slicer does.")
 
+    def nozzles_note(key, value):
+        if isinstance(session.settings.get(key), list) and "," in value:
+            return ("One value for each kind of nozzle. One value alone "
+                    "counts for all of them.")
+        return ""
+
     # Section 1: overrides already on this object.
     if overrides:
         current_rows = "".join(
-            row(k, v, note=companion_note(k))
+            row(k, v, note=companion_note(k) or nozzles_note(k, v))
             for k, v in sorted(overrides.items()))
         current_html = f"""
 <h3>Overrides now on this object</h3>
@@ -2035,7 +2041,7 @@ def render_object_page(session, objectid, q="", msg=None):
             "<li>" + _button_form(
                 f"/project/object/{esc(objectid)}",
                 f"Remove the {session.catalog.label_for(k)} override - back to the "
-                f"project value {session.effective_setting(k)}",
+                f"project value {session.object_base_value(k)}",
                 hidden={"remove": k}) + "</li>"
             for k in sorted(overrides))
         remove_html = f"""
@@ -2047,34 +2053,44 @@ def render_object_page(session, objectid, q="", msg=None):
         remove_html = ""
 
     # Section 2: the curated shortlist, prefilled with project values.
+    speeds = session.catalog.OBJECT_SPEED_KEYS
+    offered = [key for key in session.catalog.OBJECT_CURATED_KEYS
+               if key not in overrides and session.can_be_own(key)]
     shortlist = "".join(
-        row(key, session.effective_setting(key),
-            note=companion_note(key))
-        for key in session.catalog.OBJECT_CURATED_KEYS
-        if key in session.settings and key not in overrides
-        and not isinstance(session.settings[key], list))
+        row(key, session.object_base_value(key), note=companion_note(key))
+        for key in offered if key not in speeds)
 
-    # Section 3: search results over every scalar setting.
+    def plain_row(key):
+        value = session.object_base_value(key)
+        return row(key, value, note=nozzles_note(key, value))
+
+    speed_rows = "".join(plain_row(key) for key in offered if key in speeds)
+    if speed_rows:
+        speed_rows = f"""
+<h3>Speeds for this object only</h3>
+<p>These do not change the first layer. It has its own speeds, which
+are the same for all objects and are on the Speed tab.</p>
+{speed_rows}"""
+
+    # Section 3: search results over everything an object can have.
     results_html = ""
     if q:
         terms = q.lower().split()
         matches = []
         shown = set(overrides) | set(session.catalog.OBJECT_CURATED_KEYS)
-        for key, value in sorted(session.settings.items()):
-            if key in shown or isinstance(value, list):
+        for key in sorted(session.settings):
+            if key in shown or not session.can_be_own(key):
                 continue
             text = (key + " " + session.catalog.label_for(key)).lower()
             if all(t in text for t in terms):
                 matches.append(key)
-        rows_html = "".join(
-            row(key, session.effective_setting(key)) for key in
-            matches[:20])
+        rows_html = "".join(plain_row(key) for key in matches[:20])
         more = (f"<p>Only the first 20 of {len(matches)} matches are "
                 "shown - refine the search.</p>"
                 if len(matches) > 20 else "")
         results_html = f"""
 <h3>Search results for {esc(q)}</h3>
-{rows_html or "<p>No scalar settings match that search.</p>"}
+{rows_html or "<p>No setting of an object matches that search.</p>"}
 {more}"""
 
     body = f"""
@@ -2090,6 +2106,7 @@ everything else - review and save when ready.</p>
 <p>Fields below show the project value; change one to give
 {esc(o['name'])} its own value instead.</p>
 {shortlist}
+{speed_rows}
 {results_html}
 <button class="primary" id="btn-apply-object">Apply object
 settings</button>
@@ -2098,7 +2115,8 @@ settings</button>
 <h3>Find any other setting to override</h3>
 <form method="get" action="/project/object/{esc(objectid)}"
       class="inline-form">
-  <label for="f-obj-search">Search all settings</label>
+  <label for="f-obj-search">Search the settings an object can have of
+  its own</label>
   <input type="text" id="f-obj-search" name="q" value="{esc(q)}">
   <button>Search</button>
 </form>
