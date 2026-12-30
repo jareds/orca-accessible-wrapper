@@ -352,6 +352,32 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(len(staged), 1)
         self.assertEqual(staged[0]["new"][3], "243")
 
+    def test_22b_a_fixed_choice_is_a_dropdown_on_its_own_page(self):
+        session = server.state["session"]
+        # One value: the page offers the choices and stages the one taken.
+        _s, _h, body = get("/project/setting/support_style")
+        self.assertIn('<select id="f-support_style" name="support_style"',
+                      body)
+        self.assertIn('<option value="snug">', body)
+        post("/project/setting/support_style", support_style="snug")
+        self.assertEqual(session.effective_setting("support_style"), "snug")
+        post("/project/setting/support_style",
+             support_style=session.settings["support_style"])
+        # A list: one dropdown for each value, each with its own label.
+        saved = list(session.settings["z_hop_types"])
+        _s, _h, body = get("/project/setting/z_hop_types")
+        for i in range(len(saved)):
+            self.assertIn(f'<label for="f-z_hop_types__{i}">', body)
+            self.assertIn(f'<select id="f-z_hop_types__{i}"', body)
+        form = {f"z_hop_types__{i}": v for i, v in enumerate(saved)}
+        post("/project/setting/z_hop_types",
+             **(form | {"z_hop_types__0": "Normal Lift"}))
+        self.assertEqual(session.effective_setting("z_hop_types"),
+                         ["Normal Lift"] + saved[1:])
+        post("/project/setting/z_hop_types", **form)
+        self.assertEqual([c for c in session.pending if c.get("key")
+                          in ("support_style", "z_hop_types")], [])
+
     def test_23_placement_move_and_centre(self):
         status, headers, _body = post("/project/placement",
                                       x__2="100", y__2="120")

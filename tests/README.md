@@ -152,9 +152,9 @@ The checks against the real OrcaSlicer run when it is installed.
   upload, an uploaded project never replacing another, several models in
   one project, and other pages answering meanwhile. The script that shows
   the progress is not run by the tests.
-- **OrcaSlicer's choices** (`test_orca_choices.py`): every dropdown offers
-  exactly the values OrcaSlicer does. Its lists are in
-  `orca_choices.json`; after a change of the OrcaSlicer version a test
+- **OrcaSlicer's choices** (`test_orca_choices.py`): every setting with
+  fixed choices is a dropdown with exactly the values OrcaSlicer offers.
+  Its lists are in `app/orca_choices.json`; after a change of the OrcaSlicer version a test
   fails until `python scripts/read_orca_choices.py` has read them again.
 - **The app window** (`test_appwindow.py`): the launcher the packaged
   program runs - the server answers only while the window is open

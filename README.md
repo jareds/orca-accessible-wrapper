@@ -298,6 +298,8 @@ signing and what to check by hand.
   - `slicer_project.py` - the open project, staged changes, safe
     saving.
   - `settings_catalog.py` - plain-language knowledge about settings.
+    `orca_choices.json` holds the choices of OrcaSlicer's dropdowns, read
+    from its source code.
   - `orca_program.py` - where OrcaSlicer is, and which versions are
     verified.
   - `orca_presets.py`, `orca_opc.py` - its library of printers, print

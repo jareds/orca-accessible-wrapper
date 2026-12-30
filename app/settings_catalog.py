@@ -20,6 +20,9 @@ the open project, so the catalog can never break on a different printer
 profile or slicer version.
 """
 
+import json
+from pathlib import Path
+
 # ------------------------------------------------------------ curated tabs
 
 # Each entry: (key, label, help, unit, control, options)
@@ -28,6 +31,7 @@ profile or slicer version.
 
 # The select options hold every value OrcaSlicer offers for the setting:
 # one that is missing here cannot be chosen anywhere in the program.
+# Settings with choices that are not on a tab get theirs from choices_for.
 # tests/test_orca_choices.py compares them with OrcaSlicer's own lists.
 
 QUALITY = [
@@ -471,6 +475,89 @@ _CURATED_BY_KEY = {
     for e in tab
 }
 
+# ------------------------------------------- settings with fixed choices
+
+# {setting: {value: OrcaSlicer's name for it}}, read from OrcaSlicer's
+# source code by scripts/read_orca_choices.py.
+ORCA_CHOICES = json.loads(
+    Path(__file__).with_name("orca_choices.json")
+    .read_text(encoding="utf-8"))["choices"]
+
+# Our own words where OrcaSlicer's name alone says too little. A choice
+# that is not here is shown with OrcaSlicer's name.
+_CHOICE_WORDS = {
+    "support_style": {
+        "default": "Default - grid for normal supports, organic for trees",
+        "grid": "Grid - normal supports, sturdy",
+        "snug": "Snug - normal supports, close to the overhang",
+        "organic": "Organic - tree supports, smooth branches",
+        "tree_slim": "Tree slim - tree supports, least material",
+        "tree_strong": "Tree strong - tree supports",
+        "tree_hybrid": "Tree hybrid - tree supports, grid under large "
+                       "flat overhangs"},
+    "wall_sequence": {
+        "inner wall/outer wall": "Inner walls first, then the outer wall",
+        "outer wall/inner wall": "Outer wall first, then the inner walls",
+        "inner-outer-inner wall": "Inner walls first, then the outer "
+                                  "wall, last the inner wall beside it - "
+                                  "needs 3 walls"},
+    "wall_direction": {"ccw": "Counterclockwise", "cw": "Clockwise"},
+    "internal_solid_infill_pattern": dict(SURFACE_PATTERNS),
+    "ensure_vertical_shell_thickness": {
+        "ensure_critical_only": "Critical only - not for walls",
+        "ensure_moderate": "Moderate - heavily sloping surfaces only",
+        "ensure_all": "All suitable sloping surfaces"},
+    "enable_arc_fitting": {
+        "disabled": "Off", "enabled": "On",
+        "sparse_infill": "Only for sparse infill"},
+    "draft_shield": {"disabled": "Off", "enabled": "On"},
+    "gap_fill_target": {
+        "topbottom": "Top and bottom surfaces only"},
+    "seam_slope_type": {
+        "none": "Off", "external": "Outside of the model",
+        "all": "Outside of the model and holes"},
+    "skirt_type": {
+        "combined": "One skirt around everything",
+        "perobject": "A skirt around each object"},
+    "counterbore_hole_bridging": {
+        "none": "Off", "partiallybridge": "Partly bridged",
+        "sacrificiallayer": "Sacrificial layer - a full layer across the "
+                            "hole"},
+    "enable_extra_bridge_layer": {
+        "disabled": "Off", "external_bridge_only": "External bridges only",
+        "internal_bridge_only": "Internal bridges only",
+        "apply_to_all": "All bridges"},
+    "dont_filter_internal_bridges": {
+        "disabled": "Filter - leave out small internal bridges",
+        "limited": "Limited filtering - keep them on heavily slanted "
+                   "surfaces",
+        "nofilter": "No filtering - keep every internal bridge"},
+    "print_order": {
+        "default": "Default",
+        "as_obj_list": "In the order of the object list",
+        "best_of": "Shortest path",
+        "snake": "Snake - row by row, back and forth"},
+}
+
+# A filament can override some printer settings; this value means that it
+# does not.
+_FILAMENT_OVERRIDE = "filament_"
+_NOT_SET = ("nil", "Not set - the printer's own setting is used")
+
+
+def choices_for(key):
+    """[(value, shown words)] for a setting with fixed choices, or None."""
+    own = key in ORCA_CHOICES
+    base = key if own else key.removeprefix(_FILAMENT_OVERRIDE)
+    choices = ORCA_CHOICES.get(base)
+    if not choices:
+        return None
+    words = _CHOICE_WORDS.get(base, {})
+    shown = [(value, words.get(value) or name.strip() or value)
+             for value, name in choices.items()]
+    return shown if own else [_NOT_SET] + shown
+
+
 # Every key that already has a curated home (tabs, Filaments, or the
 # flushing page), so the per-tab "more settings" lists can exclude them.
 CURATED_KEYS = (set(_CURATED_BY_KEY) | {e[0] for e in FILAMENTS}
@@ -480,7 +567,7 @@ KNOWN_BOOL_KEYS = {
     key for key, *_rest in _CURATED_BY_KEY.values()
     if _CURATED_BY_KEY[key][4] == "checkbox"
 } | {
-    "enable_prime_tower", "enable_arc_fitting", "enable_overhang_speed",
+    "enable_prime_tower", "enable_overhang_speed",
     "detect_overhang_wall", "detect_thin_wall", "detect_narrow_internal_solid_infill",
     "reduce_infill_retraction", "only_one_wall_top", "only_one_wall_first_layer",
     "enable_support", "interface_shells", "infill_combination",
@@ -492,10 +579,35 @@ KNOWN_BOOL_KEYS = {
 }
 
 
-# Values that other slicers write and OrcaSlicer reads as something else:
-# value -> what it does here. Not offered, only explained where a project
-# holds one.
-FOREIGN_VALUES = {"zig-zag": "OrcaSlicer reads it as Rectilinear"}
+# Values that other slicers and older versions write, and which of its own
+# choices OrcaSlicer takes them for (PrintConfigDef::handle_legacy, 2.5.4).
+# Not offered, only explained where a project holds one.
+_FOREIGN_VALUES = {
+    "curr_bed_type": {"SuperTack Plate": "Supertack Plate"},
+    "timelapse_type": {"2": "0"},
+    "support_type": {"normal": "normal(manual)", "tree": "tree(manual)",
+                     "hybrid(auto)": "tree(auto)"},
+    "support_base_pattern": {"none": "hollow"},
+    "overhang_fan_threshold": {"5%": "10%"},
+    "enable_power_loss_recovery": {"1": "enable", "0": "disable"},
+    "enable_arc_fitting": {"1": "enabled", "0": "disabled"},
+    # "enabled" is Bambu Studio's; sliced with 2.5.4 on 2026-12-30.
+    "ensure_vertical_shell_thickness": {
+        "1": "ensure_all", "0": "ensure_moderate", "enabled": "ensure_all"},
+    "draft_shield": {"limited": "disabled"},
+    "wall_direction": {"auto": "ccw"},
+    "filament_map_mode": {"Auto": "Auto For Flush"},
+} | {pattern: {"zig-zag": "rectilinear"} for pattern in (
+    "sparse_infill_pattern", "top_surface_pattern", "bottom_surface_pattern",
+    "internal_solid_infill_pattern", "ironing_pattern",
+    "support_ironing_pattern")}
+
+
+def foreign_value_words(key, value, options):
+    """What OrcaSlicer makes of a value it does not offer, or ""."""
+    taken_for = _FOREIGN_VALUES.get(key, {}).get(str(value))
+    words = dict(options or ()).get(taken_for)
+    return f"OrcaSlicer reads it as: {words}" if words else ""
 
 
 def curated_entry(key):
@@ -506,9 +618,10 @@ def curated_entry(key):
 def control_for(key, value):
     """Best accessible control for an arbitrary key in All settings.
 
-    Returns (control, options): "checkbox" only for known booleans,
-    otherwise "text" - which safely round-trips every Bambu value format
-    (numbers, percentages, expressions, names).
+    Returns (control, options): "select" where OrcaSlicer has fixed
+    choices, "checkbox" only for known booleans, otherwise "text" - which
+    safely round-trips every Bambu value format (numbers, percentages,
+    expressions, names).
     """
     entry = curated_entry(key)
     if entry:
@@ -516,6 +629,9 @@ def control_for(key, value):
         if control == "checkbox" and str(value) not in ("0", "1"):
             return "text", None    # never misrender an odd value
         return control, options
+    choices = choices_for(key)
+    if choices:
+        return "select", choices
     if key in KNOWN_BOOL_KEYS and str(value) in ("0", "1"):
         return "checkbox", None
     return "text", None

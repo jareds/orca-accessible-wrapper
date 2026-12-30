@@ -5,9 +5,10 @@
 Run it after changing the OrcaSlicer version in install_orca_linux.py.
 It downloads that version's PrintConfig.cpp from OrcaSlicer's source
 code, where every setting is defined, and writes the settings with a
-fixed list of values to tests/orca_choices.json, with OrcaSlicer's own
-names for them. tests/test_orca_choices.py compares our dropdowns with
-that file, so a choice that a new version adds is noticed.
+fixed list of values to app/orca_choices.json, with OrcaSlicer's own
+names for them. The program makes dropdowns from that file, and
+tests/test_orca_choices.py compares the ones with our own words with it,
+so a choice that a new version adds is noticed.
 
 A file downloaded before can be given instead:
 
@@ -24,7 +25,7 @@ from install_orca_linux import VERSION
 
 URL = ("https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/"
        f"v{VERSION}/src/libslic3r/PrintConfig.cpp")
-TARGET = Path(__file__).resolve().parents[1] / "tests" / "orca_choices.json"
+TARGET = Path(__file__).resolve().parents[1] / "app" / "orca_choices.json"
 
 # "auto def_top_fill_pattern = def = this->add("top_surface_pattern", coEnum);"
 ADD = re.compile(r'(?:auto\s+(\w+)\s*=\s*)?\w+\s*=\s*'
