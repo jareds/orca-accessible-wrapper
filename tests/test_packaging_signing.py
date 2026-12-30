@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 
 import support
+import version
 
 PACKAGING = support.REPO_ROOT / "packaging"
 
@@ -110,6 +111,29 @@ class TestSigningStep(unittest.TestCase):
         self.assertIn("SignTool=wrappersign", block)
         self.assertIn("SignedUninstaller=yes", block)
         self.assertEqual(iss.count("SignTool="), 1)
+
+    def test_a_build_knows_its_commit(self):
+        self.assertEqual(
+            self.build.built_from({"GITHUB_SHA": "a" * 40,
+                                   "GITHUB_REF_TYPE": "branch"}),
+            {"commit": "a" * 40, "development": True})
+        self.assertFalse(self.build.built_from(
+            {"GITHUB_SHA": "a" * 40, "GITHUB_REF_TYPE": "tag"})["development"])
+
+    def test_the_program_says_which_build_it_is(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        file = folder / "build.json"
+        self.assertEqual(version.build_words(file), "")
+        for text, words in (
+                ('{"commit": "0123456789", "development": true}',
+                 "development build of commit 0123456"),
+                ('{"commit": "0123456789", "development": false}',
+                 "built from commit 0123456"),
+                ('{"commit": ""}', ""), ("not JSON", ""), ("[]", "")):
+            with self.subTest(text=text):
+                file.write_text(text, encoding="utf-8")
+                self.assertEqual(version.build_words(file), words)
 
     def test_signing_json_is_git_ignored(self):
         ignore = (support.REPO_ROOT / ".gitignore").read_text(encoding="utf-8")

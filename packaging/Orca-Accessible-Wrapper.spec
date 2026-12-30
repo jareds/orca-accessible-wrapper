@@ -45,6 +45,8 @@ if not any(p.endswith(".pyd") for p, _d in binaries):
 datas += [(str(p), "cascadio")
           for p in _cascadio.parent.glob("cascadio-*.dist-info/**/LICENSE*")
           if p.is_file()]
+# The commit it is built from, for app\version.py; build.py writes it.
+datas += [(str(ROOT / "packaging" / "build" / "build.json"), ".")]
 
 a = Analysis(
     [str(APP / "orca_accessible_wrapper_window.py")],

@@ -25,7 +25,7 @@ import layer_events
 import orca_engine
 import orca_program
 import settings_catalog
-from version import VERSION
+from version import BUILD, VERSION
 import step_mesh
 import toolpath
 import uploads
@@ -708,7 +708,7 @@ printer switches, and any problems - including the technical details of
 unexpected errors, ready to paste into a bug report. Newest entries are
 at the bottom.</p>
 <p>The log lives at: {esc(log_path)}</p>
-<p>Orca-Accessible-Wrapper version {esc(VERSION)}.</p>
+<p>Orca-Accessible-Wrapper version {esc(VERSION + (BUILD and ", " + BUILD))}.</p>
 <p>{esc(step_line)}</p>
 <h2 id="tab-heading" tabindex="-1">Recent entries</h2>
 {log_html}

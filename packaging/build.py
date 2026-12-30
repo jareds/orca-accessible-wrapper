@@ -6,7 +6,9 @@
 Steps, in order:
 
 1. Write packaging\\build\\version_info.txt from app\\version.py so the
-   .exe carries the version in its file properties.
+   .exe carries the version in its file properties, and build.json, from
+   which the program knows the commit it was built from. Everything but
+   GitHub's build of a version tag is a development build.
 2. PyInstaller one-folder bundle from packaging\\Orca-Accessible-Wrapper.spec into
    packaging\\dist\\Orca-Accessible-Wrapper\\ (Orca-Accessible-Wrapper.exe,
    Orca-Accessible-Wrapper-Server.exe for server mode, and _internal).
@@ -41,7 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING = ROOT / "packaging"
 sys.path.insert(0, str(ROOT / "app"))
-from version import VERSION  # noqa: E402
+from version import VERSION, build_words  # noqa: E402
 
 ISCC_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6"
@@ -120,8 +122,31 @@ def version_tuple():
     return tuple(parts)
 
 
+def built_from(env=os.environ):
+    """The commit, and whether this is a development build."""
+    commit = env.get("GITHUB_SHA", "")
+    if not commit:
+        try:
+            commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
+                capture_output=True, text=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            pass  # a downloaded copy of the source code
+    return {"commit": commit,
+            "development": env.get("GITHUB_REF_TYPE") != "tag"}
+
+
+def write_build_info():
+    target = PACKAGING / "build" / "build.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(built_from()) + "\n", encoding="utf-8")
+    return target
+
+
 def write_version_info():
     """The Windows file-version resource PyInstaller stamps on the exe."""
+    build = build_words(write_build_info())
+    build = f" ({build})" if build else ""
     nums = ", ".join(str(n) for n in version_tuple())
     text = f"""# UTF-8
 VSVersionInfo(
@@ -139,7 +164,7 @@ VSVersionInfo(
     StringFileInfo([
       StringTable('040904B0', [
         StringStruct('CompanyName', 'Orca-Accessible-Wrapper'),
-        StringStruct('FileDescription', 'Orca-Accessible-Wrapper - accessible slicing for 3D printing'),
+        StringStruct('FileDescription', 'Orca-Accessible-Wrapper - accessible slicing for 3D printing{build}'),
         StringStruct('FileVersion', '{VERSION}'),
         StringStruct('InternalName', 'Orca-Accessible-Wrapper'),
         StringStruct('OriginalFilename', 'Orca-Accessible-Wrapper.exe'),

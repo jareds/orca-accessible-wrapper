@@ -273,6 +273,12 @@ the Windows program too (`.github/workflows/tests.yml`). There, a missing
 OrcaSlicer fails the run. The run's summary page counts the skipped tests
 and says why each was skipped.
 
+After every merge to `main` the same tests run again, and the installer
+they tested becomes the
+[development build](https://github.com/jareds/orca-accessible-wrapper/releases/tag/development).
+It is always at that address and nobody has tried it by hand. The
+Diagnostics page names the commit it was built from.
+
 ### Building the installer
 
 On Windows, after `mise run bootstrap`:
