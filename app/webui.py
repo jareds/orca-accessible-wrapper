@@ -516,8 +516,8 @@ applies, and a help text read with it. Values stay exactly as the
 slicer stores them ("0.2", "15%"), so nothing is reformatted behind
 your back.</li>
 <li><strong>Questions.</strong> When the slicer would have asked you
-something in a dialog (a 100% infill choice, millimetres or percent),
-Orca-Accessible-Wrapper asks the same question as a page with Yes and No.</li>
+something in a dialog (millimetres or percent), Orca-Accessible-Wrapper
+asks the same question as a page with Yes and No.</li>
 <li><strong>Pictures.</strong> The 3D view and the sliced preview are
 mirrors for sighted users. Every fact in them is also in words on the
 same page, and nothing inside a picture can take the focus.</li>
@@ -788,27 +788,10 @@ def _structure_html(session):
     """The load-time project notes, visible on every editor page.
 
     These are the sanity-check findings from opening the file (extra
-    plates, unreadable objects, missing metadata) - static per load,
-    unlike advice(), which tracks the staged values.
+    plates, unreadable objects, missing metadata) - static per load.
     """
     return "".join(f'<p class="unsaved-note">{esc(n)}</p>'
                    for n in getattr(session, "structure_notes", []))
-
-
-def _advice_html(session, active_tab):
-    """Slicer-rule warnings shown on every editor page while they hold.
-
-    The 100%-infill conflict links to the same yes/no question Studio
-    would pop, so an already-saved bad combination (found in a fresh
-    project, say) can be resolved the Studio way at any time.
-    """
-    notes = "".join(f'<p class="unsaved-note">{esc(w)}</p>'
-                    for w in session.advice())
-    if session.infill_conflict():
-        notes += (f'<p><a class="button" href="/project/infill-question'
-                  f'?return_to=/project/{esc(active_tab)}">Answer the '
-                  "slicer's question about this</a></p>")
-    return notes
 
 
 def _editor_page(session, active_tab, inner, msg=None, wide=False,
@@ -834,7 +817,6 @@ def _editor_page(session, active_tab, inner, msg=None, wide=False,
 <p class="tab-help"><a href="/tour#tab-{esc(active_tab)}">What the {esc(tab_name)} tab is for</a></p>
 {_stale_html(session, active_tab)}
 {_structure_html(session)}
-{_advice_html(session, active_tab)}
 {inner}
 </section>
 {_bottom_bar(session, return_to=f"/project/{active_tab}")}
@@ -1477,43 +1459,6 @@ used.</p>
 {_search_form("/project/presets", "printer_search",
               "Search the full printer list", "")}"""
     return _editor_page(session, "presets", inner, msg=msg)
-
-
-def render_infill_question(session, return_to, msg=None):
-    """Bambu Studio's 100%-infill dialog, as an accessible page.
-
-    Mirrors Studio's own wording and its two actions exactly (screenshot
-    2026-08-26): Yes switches the pattern to rectilinear, No resets the density to the print profile's default.
-    Yes is focused first, like Studio's dialog.
-    """
-    conflict = session.infill_conflict()
-    if not conflict:
-        return page("Infill question", "<h1>Infill question</h1>"
-                    "<p>The infill combination is fine now - nothing to "
-                    f"answer.</p><p><a href='{esc(return_to)}'>Back to "
-                    "the editor</a></p>")
-    default = session.default_infill_density()
-    pattern = session.catalog.option_name(session.PATTERN_KEY,
-                                          conflict["pattern"])
-    body = f"""
-<h1>Question from the slicer</h1>
-<p>{esc(pattern)} infill pattern doesn't support 100% density.<br>
-Switch to rectilinear pattern?</p>
-<form method="post" action="/project/infill-answer">
-  <input type="hidden" name="return_to" value="{esc(return_to)}">
-  <p><button class="primary" name="answer" value="yes" autofocus>
-    Yes - switch to rectilinear pattern</button></p>
-  <p><button name="answer" value="no">
-    No - reset density to default non 100% value ({esc(default)})
-  </button></p>
-</form>
-<p class="hint">This is the same question
-OrcaSlicer asks in this
-situation. Your answer is staged like any other change - nothing is
-written until you save.</p>
-"""
-    return page("Infill question - " + session.path.name, body,
-                msg=msg, project=session.path.name)
 
 
 def render_unit_question(session, key, return_to, msg=None):

@@ -193,9 +193,9 @@ be changed later under **Settings** and **Printers**.
   so you never land back at the top of the page.
 - **Fields.** Every field has a label, a unit where one applies, and
   a help text. Values stay exactly as OrcaSlicer stores them.
-- **Questions.** Where the slicer would show a dialog (a 100% infill
-  choice, millimetres or percent), Orca-Accessible-Wrapper asks the same question
-  as a page with Yes and No.
+- **Questions.** Where the slicer would show a dialog (millimetres or
+  percent), Orca-Accessible-Wrapper asks the same question as a page with Yes
+  and No.
 - **Zoom and themes.** Pages reflow up to 400% zoom without sideways
   scrolling, and follow Windows' light or dark setting.
 

@@ -64,12 +64,6 @@ class ProjectSession:
       plus kind-specific fields (key, objectid, values...).
     """
 
-    # The keys the 100%-infill question works on, and the pattern
-    # that is safe at 100%.
-    PATTERN_KEY = "sparse_infill_pattern"
-    DENSITY_KEY = "sparse_infill_density"
-    SOLID_PATTERN = "rectilinear"
-
     def __init__(self, path, slicer_exe=None):
         self.path = Path(path)
         if not self.path.is_file():
@@ -2524,39 +2518,6 @@ class ProjectSession:
                 return c["name"]
         return None
 
-    # Sparse infill patterns that print correctly at 100% density.
-    # Bambu Studio's dialog fires for the others; "zig-zag" is what its
-    # files call Rectilinear, and OrcaSlicer's engine reads it as its own
-    # "rectilinear" (checked in 2.5.4's G-code, 2026-12-28). The last
-    # row can fill top surfaces, so it can fill everything.
-    SOLID_OK_PATTERNS = {"rectilinear", "zig-zag", "alignedrectilinear",
-                         "concentric", "line", "zigzag",
-                         "hilbertcurve", "archimedeanchords",
-                         "octagramspiral"}
-
-    def infill_conflict(self):
-        """OrcaSlicer's 100%-infill conflict, or None.
-
-        Studio pops a dialog the moment sparse infill density is set to
-        100% with a pattern that cannot print solid: "<Pattern> infill
-        pattern doesn't support 100% density. Switch to rectilinear
-        pattern?" - Yes switches the pattern, No resets the density.
-        Evaluated over EFFECTIVE values so staged edits count too.
-        Returns {"pattern": ..., "density": ...} while the conflict
-        exists.
-        """
-        density = str(self.effective_setting("sparse_infill_density")
-                      or "")
-        pattern = str(self.effective_setting("sparse_infill_pattern")
-                      or "")
-        try:
-            dense = float(density.rstrip("% "))
-        except ValueError:
-            return None
-        if dense >= 100 and pattern and pattern not in self.SOLID_OK_PATTERNS:
-            return {"pattern": pattern, "density": density}
-        return None
-
     def unit_conflict(self):
         """A staged mm-or-% value needing OrcaSlicer's unit question, or None.
 
@@ -2593,41 +2554,6 @@ class ProjectSession:
                 c["unit_confirmed"] = True
                 return c["new"]
         return None
-
-    def default_infill_density(self):
-        """The current print profile's own density - what OrcaSlicer's "No -
-        reset density to default non 100% value" resets to."""
-        name = (self.staged_preset("process")
-                or self.settings.get("print_settings_id"))
-        if name and self.slicer_exe:
-            try:
-                resolved = orca_presets.resolve_preset(
-                    self.slicer_exe, "process", name)
-                value = resolved.get("sparse_infill_density")
-                if value:
-                    return str(value[0] if isinstance(value, list)
-                               else value)
-            except orca_presets.ProfileError:
-                pass
-        return "15%"
-
-    def advice(self):
-        """Warnings OrcaSlicer's GUI would pop for the current values.
-
-        Studio shows these as dialogs while editing; Orca-Accessible-Wrapper states
-        them in result messages and on the editor pages instead. Only
-        rules verified against Studio's behaviour belong here. Evaluated
-        over the EFFECTIVE values (staged edits included), so a warning
-        appears the moment a combination goes bad and clears the moment
-        it is fixed.
-        """
-        notes = []
-        conflict = self.infill_conflict()
-        if conflict:
-            notes.append(
-                f"{conflict['pattern'].capitalize()} infill pattern "
-                "doesn't support 100% density.")
-        return notes
 
     # ---------------------------------------------------- stale-file guard
 

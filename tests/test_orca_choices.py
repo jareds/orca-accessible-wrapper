@@ -76,12 +76,6 @@ class DropdownTests(unittest.TestCase):
         self.assertIn('value="zig-zag" selected>Current value: zig-zag - '
                       "OrcaSlicer reads it as Rectilinear", html)
 
-    def test_names_for_questions(self):
-        self.assertEqual(sc.option_name("sparse_infill_pattern",
-                                        "3dhoneycomb"), "3D honeycomb")
-        self.assertEqual(sc.option_name("sparse_infill_pattern", "new"),
-                         "new")
-
 
 class ReadingTests(unittest.TestCase):
     def test_the_ways_orcaslicer_writes_a_list(self):

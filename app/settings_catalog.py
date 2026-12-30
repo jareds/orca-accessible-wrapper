@@ -133,11 +133,11 @@ STRENGTH = [
      "Solid layers under the model.", "layers", "number", None),
     ("sparse_infill_density", "Infill density",
      "How much of the inside is filled. 15% suits most prints; more adds "
-     "strength and weight.", "percent, e.g. 15%", "text", None),
+     "strength and weight. At 100% the inside is solid and the infill "
+     "pattern is not used.", "percent, e.g. 15%", "text", None),
     ("sparse_infill_pattern", "Infill pattern",
-     "The shape the inside filling is printed in. For 90-100% density "
-     "use Rectilinear or Concentric - other patterns over-extrude when "
-     "solid.", None, "select",
+     "The shape the inside filling is printed in, below 100% density.",
+     None, "select",
      [("grid", "Grid - fast, strong, default"),
       ("gyroid", "Gyroid - strong in all directions"),
       ("cubic", "Cubic"),
@@ -158,13 +158,13 @@ STRENGTH = [
       ("tpmsfk", "TPMS-FK - bone-like, absorbs shocks"),
       ("lightning", "Lightning - minimal, only supports top"),
       ("line", "Lines"),
-      ("rectilinear", "Rectilinear - the right choice for 100% density"),
+      ("rectilinear", "Rectilinear"),
       ("alignedrectilinear", "Aligned rectilinear - every layer in the "
        "same direction"),
       ("zigzag", "Zig zag - like rectilinear, the same on every layer"),
       ("crosszag", "Cross zag - zig zag, shifted a little on each layer"),
       ("lockedzag", "Locked zag - zig zag with a denser skin"),
-      ("concentric", "Concentric - also fine for 100% density"),
+      ("concentric", "Concentric"),
       ("hilbertcurve", "Hilbert curve - decorative, very slow"),
       ("archimedeanchords", "Archimedean chords - a spiral, low strength"),
       ("octagramspiral", "Octagram spiral - decorative star, slow, low "
@@ -496,15 +496,6 @@ KNOWN_BOOL_KEYS = {
 # value -> what it does here. Not offered, only explained where a project
 # holds one.
 FOREIGN_VALUES = {"zig-zag": "OrcaSlicer reads it as Rectilinear"}
-
-
-def option_name(key, value):
-    """The short name of a dropdown value: what stands before the dash."""
-    entry = curated_entry(key)
-    for option, words in (entry and entry[5]) or ():
-        if option == value:
-            return words.partition(" - ")[0]
-    return value
 
 
 def curated_entry(key):
