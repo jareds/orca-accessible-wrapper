@@ -938,6 +938,9 @@ def render_curated_tab(session, tab_id, entries, msg=None):
             # by a single field - it links to the per-value editor.
             varies = bool(value) and any(v != value[0] for v in value)
             value = value[0] if value else ""
+        if control == "checkbox":
+            # Not when it holds something else than on or off.
+            control, options = session.catalog.control_for(key, value)
         unit_text = f" ({unit})" if unit else ""
         staged = any(c["kind"] == "setting" and c["key"] == key
                      for c in session.pending)
@@ -2479,8 +2482,7 @@ def render_setting_page(session, key, msg=None):
         fields = "".join(f"""
 <div class="setting-row">
   <label for="f-{esc(key)}__{i}">{esc(slot_label(i))}</label>
-  {_control_html(key, v, "select" if control == "select" else "text",
-                 options, field_name=f"{key}__{i}")}
+  {_control_html(key, v, control, options, field_name=f"{key}__{i}")}
 </div>""" for i, v in enumerate(value))
         list_note = ("<p class='hint'>This is a list setting - every slot "
                      "is shown and edited here; the list's length is kept "
@@ -2488,7 +2490,8 @@ def render_setting_page(session, key, msg=None):
     else:
         fields = f"""
 <div class="setting-row">
-  <label for="f-{esc(key)}">New value</label>
+  <label for="f-{esc(key)}">{
+      esc(label) if control == "checkbox" else "New value"}</label>
   {_control_html(key, value, control, options, described_by=described_by)}
 </div>"""
         list_note = ""

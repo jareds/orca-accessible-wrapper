@@ -379,6 +379,41 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual([c for c in session.pending if c.get("key")
                           in ("support_style", "z_hop_types")], [])
 
+    def test_22c_an_on_off_setting_is_a_checkbox_on_its_own_page(self):
+        session = server.state["session"]
+        key = "bridge_no_support"
+        saved = session.settings[key]
+        self.assertEqual(saved, "0")
+        _s, _h, body = get(f"/project/setting/{key}")
+        self.assertIn(f'<label for="f-{key}">Don', body)
+        self.assertRegex(body, f'<input type="checkbox" id="f-{key}" '
+                               f'name="{key}" value="1"(?! checked)')
+        post(f"/project/setting/{key}", __present=key, **{key: "1"})
+        self.assertEqual(session.effective_setting(key), "1")
+        _s, _h, body = get(f"/project/setting/{key}")
+        self.assertIn(f'name="{key}" value="1" checked', body)
+        # Unticked, the browser sends only the marker.
+        post(f"/project/setting/{key}", __present=key)
+        self.assertEqual(session.effective_setting(key), "0")
+        # A list: one checkbox for each value.
+        key = "enable_pressure_advance"
+        count = len(session.settings[key])
+        self.assertGreater(count, 1)
+        _s, _h, body = get(f"/project/setting/{key}")
+        for i in range(count):
+            self.assertIn(f'<label for="f-{key}__{i}">', body)
+            self.assertIn(f'<input type="checkbox" id="f-{key}__{i}"', body)
+        names = [f"{key}__{i}" for i in range(count)]
+        post(f"/project/setting/{key}", __present=names,
+             **{names[1]: "1"})
+        self.assertEqual(session.effective_setting(key),
+                         ["0", "1"] + ["0"] * (count - 2))
+        post(f"/project/setting/{key}", __present=names, **{
+            n: "1" for n, v in zip(names, session.settings[key])
+            if v == "1"})
+        self.assertEqual([c for c in session.pending if c.get("key") in (
+            "bridge_no_support", key)], [])
+
     def test_23_placement_move_and_centre(self):
         status, headers, _body = post("/project/placement",
                                       x__2="100", y__2="120")

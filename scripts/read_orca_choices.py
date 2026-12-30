@@ -6,7 +6,8 @@ Run it after changing the OrcaSlicer version in install_orca_linux.py.
 It downloads that version's PrintConfig.cpp from OrcaSlicer's source
 code, where every setting is defined, and writes the settings with a
 fixed list of values to app/orca_choices.json, with OrcaSlicer's own
-names for them. The program makes dropdowns from that file, and
+names for them, and the settings that are only on or off. The program
+makes dropdowns and checkboxes from that file, and
 tests/test_orca_choices.py compares the ones with our own words with it,
 so a choice that a new version adds is noticed.
 
@@ -72,6 +73,13 @@ def read(source):
     return found
 
 
+def read_switches(source):
+    """The settings that are only on or off, sorted."""
+    source = re.sub(r"^\s*//.*$", "", source, flags=re.M)
+    return sorted(set(re.findall(
+        r'this->add(?:_nullable)?\(\s*"(\w+)"\s*,\s*coBools?\s*\)', source)))
+
+
 def main(argv):
     if argv:
         source = Path(argv[0]).read_text(encoding="utf-8")
@@ -84,11 +92,17 @@ def main(argv):
         raise SystemExit(f"Only {len(choices)} settings with choices were "
                          f"understood (without any: {empty}). OrcaSlicer "
                          "writes them differently now; nothing was changed.")
+    switches = read_switches(source)
+    if len(switches) < 100:
+        raise SystemExit(f"Only {len(switches)} on/off settings were "
+                         "understood. OrcaSlicer writes them differently "
+                         "now; nothing was changed.")
     TARGET.write_text(json.dumps(
-        {"version": VERSION, "choices": dict(sorted(choices.items()))},
+        {"version": VERSION, "choices": dict(sorted(choices.items())),
+         "switches": switches},
         indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{len(choices)} settings with choices, OrcaSlicer {VERSION}: "
-          f"{TARGET}")
+    print(f"{len(choices)} settings with choices and {len(switches)} on/off "
+          f"settings, OrcaSlicer {VERSION}: {TARGET}")
 
 
 if __name__ == "__main__":

@@ -159,8 +159,9 @@ The checks against the real OrcaSlicer run when it is installed.
   one project, and other pages answering meanwhile. The script that shows
   the progress is not run by the tests.
 - **OrcaSlicer's choices** (`test_orca_choices.py`): every setting with
-  fixed choices is a dropdown with exactly the values OrcaSlicer offers.
-  Its lists are in `app/orca_choices.json`; after a change of the OrcaSlicer version a test
+  fixed choices is a dropdown with exactly the values OrcaSlicer offers,
+  and every on/off setting is a checkbox. The lists are in
+  `app/orca_choices.json`; after a change of the OrcaSlicer version a test
   fails until `python scripts/read_orca_choices.py` has read them again.
 - **OrcaSlicer's explanations** (`test_orca_texts.py`): every setting a
   person meets has a name of its own and an explanation, ours or

@@ -1088,13 +1088,11 @@ class Handler(BaseHTTPRequestHandler):
         for key, _label, _help, _unit, control, _options in entries:
             if key not in session.settings:
                 continue
-            if control == "checkbox":
-                if key not in present:
-                    continue           # control was not on the page
+            if control == "checkbox" and key in present:
                 new = "1" if key in form else "0"
             else:
                 if key not in form:
-                    continue
+                    continue           # control was not on the page
                 new = field(key)
             current = session.settings[key]
             if isinstance(current, list):
@@ -1797,18 +1795,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/project/all",
                                   msg=f"No setting named {key}.")
         current = session.settings[key]
+        present = set(form.get("__present", []))
+
+        def sent(name, default=""):
+            # Only a checkbox sends the marker; unticked, it sends no value.
+            if name in present:
+                return "1" if name in form else "0"
+            return field(name, default)
+
         if isinstance(current, list):
-            new = [field(f"{key}__{i}", current[i])
-                   for i in range(len(current))]
-            changed = session.stage_setting(key, new)
+            new = [sent(f"{key}__{i}", value)
+                   for i, value in enumerate(current)]
         else:
-            present = set(form.get("__present", []))
-            control, _options = session.catalog.control_for(key, current)
-            if control == "checkbox" and key in present:
-                new = "1" if key in form else "0"
-            else:
-                new = field(key)
-            changed = session.stage_setting(key, new)
+            new = sent(key)
+        changed = session.stage_setting(key, new)
         if changed:
             return self._staged_redirect(
                 session, f"/project/setting/{urllib.parse.quote(key)}", 1)
