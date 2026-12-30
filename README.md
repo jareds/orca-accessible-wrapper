@@ -151,6 +151,9 @@ firewalls are covered in
 You do not need to set anything up in OrcaSlicer first. Your answers can
 be changed later under **Settings** and **Printers**.
 
+If you use Bambuddy, **Settings** also leads to a page for its address and
+API key, with a button that tests the connection.
+
 ## A print job, step by step
 
 1. **Start a new print job** on the Home page. Give the project a name,
@@ -220,6 +223,14 @@ and can be read at any time.
 - **Your models and projects stay on your computer.** The program contacts
   no website and no printer, checks for no updates and sends no usage
   reports. Setting it up from source does download its parts.
+- **Bambuddy is the one exception, and only if you set it up.**
+  [Bambuddy](https://github.com/maziggy/bambuddy) is a separate program
+  that runs printers. If you enter its address under **Settings**, this
+  program contacts that address, and only when you press a button for it.
+  So far it can test the connection; it does not send prints yet. The API
+  key is stored in this program's settings file, is never shown again and
+  is not written to the log. With an address that begins with http, it
+  crosses your network unencrypted.
 - **Only this computer can open it**, unless you start it as a server for
   your network. Requests from other websites open in your browser are
   refused either way.

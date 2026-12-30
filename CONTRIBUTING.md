@@ -39,7 +39,9 @@ Work starts from a [GitHub issue](https://github.com/jareds/orca-accessible-wrap
 - Keep settings values as the slicer stores them; never reformat a
   value behind the user's back.
 - Plain words on screen. Technical detail goes to the diagnostics log.
-- Nothing may leave the user's machine. No telemetry, ever.
+- Nothing may leave the user's machine, except to the Bambuddy address the
+  user entered, and only when they press a button for it. No telemetry,
+  ever.
 - One change per commit, with a message that says what changed and
   why. The history is the project's audit trail.
 

@@ -49,6 +49,10 @@ The checks against the real OrcaSlicer run when it is installed.
 - **Setup and printers** (`test_printers.py`): the first run from setup
   to the printer list to the tour, wrong programs refused, the list by
   maker and by search, adding and removing, and the Start page.
+- **Bambuddy** (`test_bambuddy.py`): its address and API key, and the
+  connection test, against a stand-in (`fake_bambuddy.py`) written from
+  Bambuddy's source code. The key is never shown, logged, or sent to
+  another address.
 - **Backups** (in the session and HTTP suites): every save keeps the
   version it replaced, retention prunes to the newest ten, restore
   swaps the file back (proven on disk), the restore is itself backed

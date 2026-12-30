@@ -19,6 +19,7 @@ can meet, which is why Orca-Accessible-Wrapper is built this way.
 from html import escape as esc
 
 
+import bambuddy
 import filedialog
 import geometry
 import layer_events
@@ -228,7 +229,8 @@ def render_setup(config, detected_exe, default_projects, configured=False,
     if configured:
         heading = "<h1>Orca-Accessible-Wrapper settings</h1>"
         intro = ('<p>Your printers have <a href="/printers">a page of their '
-                 "own</a>.</p>")
+                 "own</a>, and so has "
+                 '<a href="/bambuddy">the connection to Bambuddy</a>.</p>')
         button = "Save settings"
     else:
         heading = "<h1>Welcome to Orca-Accessible-Wrapper</h1>"
@@ -259,6 +261,63 @@ def render_setup(config, detected_exe, default_projects, configured=False,
 </form>
 """
     return page("Settings" if configured else "Setup", body, msg=msg)
+
+
+def render_bambuddy(address, saved, has_key, address_problem="",
+                    key_problem="", msg=None):
+    """Bambuddy's address and API key.
+
+    address: what the field shows. saved, has_key: whether an address and
+    a key are saved. The key itself is never given to this page.
+    """
+    def wrong(problem, first=True):
+        return (' aria-invalid="true"' + (" autofocus" if first else "")
+                if problem else "")
+    key_note = ("An API key is saved. Leave this empty to keep it."
+                if has_key else
+                "Leave this empty only if sign-in is off in Bambuddy."
+                if saved else "")
+    allowed = ", ".join(bambuddy.PERMISSIONS[:-1])
+    remove = _button_form(
+        "/bambuddy", "Remove the address and the key",
+        hidden={"action": "remove"}) if saved else ""
+    body = f"""
+<h1>Connection to Bambuddy</h1>
+<p>Bambuddy is a separate program that runs your printers. If you use it,
+enter its address here. This version can only test the connection; sending
+prints to Bambuddy comes later.</p>
+<p>This program contacts Bambuddy only when you press a button for it.</p>
+<form method="post" action="/bambuddy">
+<div class="setting-row">
+  <label for="bambuddy-address">Bambuddy's address</label>
+  <p class="error" id="address-problem">{esc(address_problem)}</p>
+  <p class="hint" id="address-note">As your browser shows it, for example
+  {esc(bambuddy.EXAMPLE)}</p>
+  <input type="text" id="bambuddy-address" name="address" size="40" required
+   autocomplete="off" spellcheck="false" value="{esc(address)}"
+   aria-describedby="address-problem address-note"{wrong(address_problem)}>
+</div>
+<div class="setting-row">
+  <label for="bambuddy-key">API key</label>
+  <p class="error" id="key-problem">{esc(key_problem)}</p>
+  <p class="hint" id="key-note">{esc(key_note)} Create the key in Bambuddy's
+  settings, under API Keys, and allow it {esc(allowed)} and
+  {esc(bambuddy.PERMISSIONS[-1])}. It is stored on this computer and not
+  shown again.</p>
+  <input type="password" id="bambuddy-key" name="key" size="40"
+   autocomplete="new-password"
+   aria-describedby="key-problem key-note"{wrong(key_problem,
+                                                 not address_problem)}>
+</div>
+<p><button class="primary" id="btn-bambuddy-save" name="action"
+ value="save">Save</button>
+<button id="btn-bambuddy-test" name="action" value="test">Save and
+test</button></p>
+</form>
+{remove}
+<p><a href="/setup">Settings</a></p>
+"""
+    return page("Connection to Bambuddy", body, msg=msg)
 
 
 def render_printers(mine, makers, maker, search, found, total, problem="",

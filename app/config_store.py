@@ -1,9 +1,10 @@
 """config_store.py - Orca-Accessible-Wrapper's saved configuration.
 
 What lives here: where OrcaSlicer's program is, which folder holds the
-projects, the user's printers, the filaments they have used, and the list
-of recently opened projects. Stored as one small JSON file in the user's
-AppData folder so it survives between runs and never touches the internet.
+projects, the user's printers, the filaments they have used, the list
+of recently opened projects, and Bambuddy's address and API key. Stored as
+one small JSON file in the user's AppData folder so it survives between
+runs and never touches the internet.
 
 Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 """
@@ -40,11 +41,21 @@ def load():
 
 
 def save(config):
-    """Write the config dict to disk, creating the folder if needed."""
+    """Write the config dict to disk, creating the folder if needed.
+
+    It can hold an API key, so other users of the computer may not read
+    it. (On Windows the AppData folder sees to that.)"""
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(
-        json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    text = json.dumps(config, indent=2, ensure_ascii=False)
+    with open(CONFIG_PATH, "w", encoding="utf-8",
+              opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+        if os.name != "nt":
+            # A file from an earlier version is open to everyone.
+            try:
+                os.chmod(CONFIG_PATH, 0o600)
+            except OSError:
+                pass  # someone else's file: keep the settings working
+        f.write(text)
 
 
 def is_complete(config):
