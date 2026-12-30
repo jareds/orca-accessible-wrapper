@@ -36,6 +36,7 @@ another program before you print it. What is still to do is in the
 - Privacy and safety
 - When something goes wrong
 - Reporting a problem
+- How AI is used
 - For developers
 - Licence
 
@@ -245,6 +246,13 @@ AccessSlice's. Helpful things to include:
 - Your printer model, your OrcaSlicer version and your screen reader.
 
 Printed something? Please report that too, whether it worked or not.
+
+## How AI is used
+
+All code added since the fork from AccessSlice is written by AI, and not all
+of it has been reviewed by a person.
+[How AI is used in this project](docs/ai-use.md) says more, also about the
+original AccessSlice code.
 
 ## For developers
 
