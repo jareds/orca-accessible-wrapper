@@ -164,8 +164,8 @@ class StartTests(SavedCase):
             return [sys.executable, str(script), out,
                     str(support.TEST_PROJECT)]
         with mock.patch.object(newjob, "build_from_presets_command", command):
-            where, _b = self.request("POST", "/new-job", printer=printer,
-                                     model_path=str(model))
+            where, _b = self.request("POST", "/new-job", project_name="part",
+                                     printer=printer, model_path=str(model))
             if where != "/building":
                 return where
             server.state["build_job"].wait(60)
@@ -201,6 +201,16 @@ class StartTests(SavedCase):
             "different_settings_to_system"][0].split(";"))
         self.assertEqual(made.pending, [])
         self.assertEqual(made.list_backups(), [])
+
+    def test_a_problem_keeps_the_choice(self):
+        entry = saved_settings.save(self.session, "Strong")
+        self.configured(printers=[H2C])
+        _w, body = self.get("/start")
+        self.assertIn(f'value="{H2C}" checked', body)
+        where, _b = self.request("POST", "/new-job", project_name="",
+                                 printer=f"saved:{entry['id']}")
+        _w, body = self.get(where.replace(" ", "%20"))
+        self.assertIn(f'value="saved:{entry["id"]}" checked', body)
 
     def test_the_newest_project_is_not_copied(self):
         where = self.new_job(H2C)

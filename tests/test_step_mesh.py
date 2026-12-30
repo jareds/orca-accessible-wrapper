@@ -257,7 +257,7 @@ class RealStepJobTests(unittest.TestCase):
     def test_orca_builds_and_slices_a_step_model(self):
         exe = str(support.real_orca_exe())
         self.assertTrue(orca_presets.is_printer(exe, X1C))
-        target = newjob.unique_target(self.sandbox, SPACER)
+        target = newjob.project_target(self.sandbox, "spacer")
         newjob.create_from_presets(exe, X1C, [SPACER], target)
         built = support.ProjectSession(target, slicer_exe=exe)
         self.assertEqual(len(built.objects()), 1)

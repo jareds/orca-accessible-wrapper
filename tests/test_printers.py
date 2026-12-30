@@ -198,6 +198,45 @@ class StartPageTests(Case):
         self.assertIn(f'value="{X1C}" checked', body)
         self.assertNotIn(f'value="{H2C}" checked', body)
 
+    def test_a_problem_with_the_name_keeps_what_was_typed(self):
+        self.configured(printers=[H2C, X1C])
+        self.projects.mkdir()
+        (self.projects / "Vase.3mf").write_bytes(b"x")
+        model = self.sandbox / "part.stl"
+        model.write_bytes(b"\0" * 84)
+        for name, problem in (("vase", "already a project called Vase"),
+                              ("a:b", "cannot contain: colon"),
+                              (" ", "Type a name")):
+            where, _b = self.request("POST", "/new-job", project_name=name,
+                                     printer=X1C, model_path=str(model))
+            self.assertTrue(where.startswith("/start?"), where)
+            _w, body = self.get(where.replace(" ", "%20"))
+            field = re.search(r'<input[^>]*id="project-name"[^>]*>', body)[0]
+            self.assertIn(f'value="{name.strip()}"', field)
+            self.assertIn('aria-invalid="true" autofocus', field)
+            self.assertRegex(body, 'id="project-name-problem">[^<]*'
+                             + problem)
+            self.assertIn(f'value="{X1C}" checked', body)
+            self.assertIn(f'value="{model}"', body)
+            _w, body = self.get("/api/project-name?name="
+                                + urllib.parse.quote(name))
+            self.assertIn(problem, body)
+        self.assertEqual([p.name for p in self.projects.iterdir()],
+                         ["Vase.3mf"])
+
+    def test_the_name_starts_empty_and_is_required(self):
+        self.configured(printers=[X1C])
+        _w, body = self.get("/start")
+        field = re.search(r'<input[^>]*id="project-name"[^>]*>', body)[0]
+        self.assertIn('value=""', field)
+        self.assertIn("required", field)
+        self.assertNotIn("autofocus", field)
+        self.assertIn('<label for="project-name">', body)
+        self.assertLess(body.index('name="project_name"'),
+                        body.index('type="file"'))
+        self.assertIn('{"problem": ""}',
+                      self.get("/api/project-name?name=New")[1])
+
     def test_a_job_on_a_new_printer_starts_from_its_presets(self):
         self.configured(printers=[H2C, X1C])
         script = support.make_fake_export(self.sandbox)
@@ -208,8 +247,8 @@ class StartPageTests(Case):
                 lambda exe, m, p, f, models, out:
                 [sys.executable, str(script), out,
                  str(support.ORCA_PROJECT)]):
-            where, _b = self.request("POST", "/new-job", printer=X1C,
-                                     model_path=str(model))
+            where, _b = self.request("POST", "/new-job", project_name="part",
+                                     printer=X1C, model_path=str(model))
             self.assertEqual(where, "/building")
             server.state["build_job"].wait(60)
         where, _b = self.get("/building")

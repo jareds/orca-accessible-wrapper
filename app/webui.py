@@ -601,26 +601,30 @@ def settings_words(process, filaments, bed_type):
 
 
 def render_start(printers, last="", msg=None, server=False, saved=(),
-                 defaults=None):
+                 defaults=None, name="", model_path="", name_problem=""):
     """The new job: which printer and settings, which model files.
 
     printers: the user's own; last: the one the last job was for, chosen
     already (as is an only printer). server: server mode, where typed
     paths are the server's. saved: entries of saved_settings; defaults:
-    {printer: what OrcaSlicer's defaults are, in words}.
+    {printer: what OrcaSlicer's defaults are, in words}. name, model_path:
+    what was typed before a problem sent the user back here (last is what
+    was chosen then); name_problem: what is wrong with the name.
     """
-    chosen = printers[0] if len(printers) == 1 else last
     if printers:
         # One choice, not two: saved settings belong to one printer.
         rows = []
-        for name in printers:
-            rows.append((name, f"{name}, OrcaSlicer's defaults",
-                         (defaults or {}).get(name, "")))
+        for printer in printers:
+            rows.append((printer, f"{printer}, OrcaSlicer's defaults",
+                         (defaults or {}).get(printer, "")))
             rows += [(f"saved:{e['id']}",
-                      f"{name}, your saved settings {e['name']}",
+                      f"{printer}, your saved settings {e['name']}",
                       settings_words(e["process"], e["filaments"],
                                      e.get("bed_type")))
-                     for e in saved if e["printer"] == name]
+                     for e in saved if e["printer"] == printer]
+        chosen = last
+        if len(printers) == 1 and last not in [value for value, *_ in rows]:
+            chosen = printers[0]
         radios = "".join(
             '<label class="radio-row"><input type="radio" name="printer" '
             f'value="{esc(value)}"{" checked" if value == chosen else ""} '
@@ -629,8 +633,19 @@ def render_start(printers, last="", msg=None, server=False, saved=(),
             + (f'<p class="hint" id="settings-{i}">{esc(words)}</p>'
                if words else "")
             for i, (value, label, words) in enumerate(rows))
+        # The name comes first in the form: the server then knows it before
+        # any file arrives. app.js asks about it before it sends files.
+        wrong = (' aria-invalid="true" autofocus' if name_problem else "")
         form = f"""
-<form method="post" action="/new-job" {_UPLOAD_FORM}>
+<form method="post" action="/new-job" {_UPLOAD_FORM}
+ data-check-name="/api/project-name">
+<div class="setting-row">
+  <label for="project-name">Project name</label>
+  <p class="error" id="project-name-problem">{esc(name_problem)}</p>
+  <input type="text" id="project-name" name="project_name" size="40"
+   required autocomplete="off" value="{esc(name)}"
+   aria-describedby="project-name-problem"{wrong}>
+</div>
 <fieldset>
   <legend>Which printer and settings is this job for?</legend>
   {radios}
@@ -650,7 +665,8 @@ files go into one project.</p>
                _MODEL_FILES)}
   <label for="model-path">Or type the full path to a model
   file{" on the server" if server else ""}</label>
-  <input type="text" id="model-path" name="model_path" size="70">
+  <input type="text" id="model-path" name="model_path" size="70"
+   value="{esc(model_path)}">
   {browse_button("model-path", "model", "the model file")}
 </div>
 <button class="primary" id="btn-new-job">Create the project and open
@@ -2922,8 +2938,8 @@ def render_building(job, msg=None):
     reloads and the server moves on.
     """
     body = f"""
-<h1>Building the project</h1>
-<p>Orca-Accessible-Wrapper is building a project from {esc(job.model_name)} with
+<h1>Building the project {esc(job.name)}</h1>
+<p>Orca-Accessible-Wrapper is building it from {esc(job.model_name)} with
 the slicer's own engine, invisibly. A small model takes seconds; a very
 detailed one can take ten minutes or more. This page announces progress
 by itself and opens the project when it is built.</p>
@@ -2933,7 +2949,7 @@ by itself and opens the project when it is built.</p>
 </form>
 <p><a class="button" href="/building">Check progress now</a></p>
 """
-    return page("Building the project", body, msg=msg)
+    return page(f"Building the project {job.name}", body, msg=msg)
 
 
 def _engine_warnings_html(warnings):

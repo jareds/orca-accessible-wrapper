@@ -69,6 +69,7 @@ class BuildJob:
 
     def __init__(self, build, target, model_name):
         self.target = Path(target)
+        self.name = self.target.stem    # the project's, as the user gave it
         self.model_name = model_name
         self.status = "running"
         self.stage = "Starting the slicer's engine."

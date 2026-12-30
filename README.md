@@ -153,7 +153,8 @@ be changed later under **Settings** and **Printers**.
 
 ## A print job, step by step
 
-1. **Start a new print job** on the Home page. Choose the printer, then
+1. **Start a new print job** on the Home page. Give the project a name,
+   which is also its file name, and choose the printer, then
    one or more STL, STEP or OBJ files with the file button, or type the
    full path of one. Several files go into one project.
    Orca-Accessible-Wrapper builds the project and opens it. It starts with

@@ -46,7 +46,7 @@ FOLDER_NAME = "uploads-in-progress"
 FOLDER_PREFIX = "upload-"
 LEFTOVER_SECONDS = 24 * 60 * 60
 
-_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.I)
+RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.I)
 
 
 class UploadBroken(ConnectionError):
@@ -74,7 +74,7 @@ def clean_name(raw):
     name = name.strip(" .")
     if not name:
         return "file"
-    if _RESERVED.match(name):
+    if RESERVED.match(name):
         name = "_" + name
     path = Path(name)
     stem, suffix = path.stem, path.suffix
@@ -150,14 +150,17 @@ class Upload:
     # ---------------------------------------------------------- reading
 
     def receive(self, stream, headers, projects_dir, suffixes, max_files,
-                refusal=""):
+                refusal="", check=None):
         """Read the whole form. Raises ProjectError when it is refused
         (after reading it to its end) and UploadBroken when the browser
         is gone; either way nothing is kept.
 
         suffixes: the accepted file endings, in lower case. refusal: why
-        nothing can be taken now, when the caller knows already.
+        nothing can be taken now, when the caller knows already. check: is
+        given the fields that came before the first file, and raises
+        ProjectError when the files are not worth storing.
         """
+        self._check = check
         try:
             length = int(headers.get("Content-Length") or -1)
         except ValueError:
@@ -278,6 +281,8 @@ class Upload:
                                 max_files)
 
     def _read_file(self, name, mark, suffixes, max_files):
+        if self._check and not self.files:
+            self._check(self.fields)
         if Path(name).suffix.lower() not in suffixes:
             raise ProjectError(
                 f"{name} was not accepted: only "

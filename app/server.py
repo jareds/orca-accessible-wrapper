@@ -412,6 +412,16 @@ class Handler(BaseHTTPRequestHandler):
                 "next": None if job.status == "running" else "/building",
             })
 
+        if parts == ["api", "project-name"]:
+            problem = ""
+            if config.get("projects_dir"):
+                try:
+                    newjob.project_target(config["projects_dir"], self._query(
+                        ).get("name", [""])[0])
+                except newjob.NameProblem as e:
+                    problem = str(e)
+            return self._send_json({"problem": problem})
+
         if parts == ["building"]:
             return self._get_building(config)
 
@@ -594,13 +604,28 @@ class Handler(BaseHTTPRequestHandler):
                                   "open a project file first.")
         elif form == "new-job" and self._build_running():
             page, refusal = "/building", self._build_running()
+        check = None
+        if form == "new-job":
+            def check(fields):
+                newjob.project_target(projects_dir,
+                                      fields.get("project_name", [""])[0])
         self._upload = uploads.Upload()
         self.connection.settimeout(uploads.STALL_SECONDS)
         try:
             self._upload.receive(self.rfile, self.headers, projects_dir,
-                                 suffixes, max_files, refusal)
+                                 suffixes, max_files, refusal, check)
         except ProjectError as e:
             diagnostics.log(f"Upload refused: {e}")
+            if page == "/start":
+                fields = self._upload.fields
+                typed = {**self._start_form(
+                    lambda key: fields.get(key, [""])[0].strip()),
+                    "files": "1"}
+                if isinstance(e, newjob.NameProblem):
+                    self._to_start(typed, name_problem=str(e))
+                else:
+                    self._to_start(typed, msg=f"Problem: {e}")
+                return False
             self._redirect(page, msg=f"Problem: {e}")
             return False
         finally:
@@ -615,8 +640,8 @@ class Handler(BaseHTTPRequestHandler):
         """Why no other build can start now, or ""."""
         job = state["build_job"]
         if job and job.status == "running":
-            return (f"{job.model_name} is still being built - one build at "
-                    "a time.")
+            return (f"The project {job.name} is still being built - one "
+                    "build at a time.")
         return ""
 
     def _uploaded_files(self):
@@ -1000,8 +1025,14 @@ class Handler(BaseHTTPRequestHandler):
             saved = saved_settings.load()
         except ProjectError as e:
             msg = " ".join(filter(None, [msg, f"Problem: {e}"]))
+        query = self._query()
+
+        def typed(key):
+            return query.get(key, [""])[0]
         return self._send_html(webui.render_start(
-            printers, config.get("last_printer", ""), msg=msg,
+            printers, typed("printer") or config.get("last_printer", ""),
+            msg=msg, name=typed("name"), model_path=typed("model_path"),
+            name_problem=typed("name_problem"),
             server=self._server_names() is not None, saved=saved,
             defaults=defaults))
 
@@ -1108,45 +1139,68 @@ class Handler(BaseHTTPRequestHandler):
         diagnostics.log(msg)
         return self._redirect("/saved-settings", msg=msg)
 
+    def _start_form(self, field):
+        """What the Start page is to show again if there is a problem.
+        field: gives the text of a form field."""
+        return {"name": field("project_name"), "printer": field("printer"),
+                "model_path": field("model_path"),
+                "files": "1" if self._upload is not None
+                and self._upload.files else ""}
+
+    def _to_start(self, typed, msg="", name_problem=""):
+        """Back to the Start page with what was typed. A browser does not
+        let a page fill in chosen files, so those are asked for again."""
+        if typed["files"]:
+            msg = " ".join(filter(None, [
+                msg, "Choose the model files on this computer again."]))
+        query = {k: v for k, v in typed.items() if v and k != "files"}
+        if name_problem:
+            query["name_problem"] = name_problem
+            msg = " ".join(filter(None, [name_problem, msg]))
+        return self._redirect(
+            "/start" + ("?" + urllib.parse.urlencode(query) if query else ""),
+            msg=msg)
+
     def _post_new_job(self, config, field):
         """Create a project from model files (see newjob.py): on
         OrcaSlicer's own presets for the chosen printer, or on settings the
         user saved for it."""
         printer, saved = field("printer"), None
+        typed = self._start_form(field)
         if printer.startswith("saved:"):
             try:
                 saved = saved_settings.by_id(printer.removeprefix("saved:"))
             except ProjectError as e:
-                return self._redirect("/start", msg=f"Problem: {e}")
+                return self._to_start(typed, msg=f"Problem: {e}")
             if saved is None:
-                return self._redirect("/start", msg=(
+                return self._to_start(typed, msg=(
                     "Those saved settings do not exist any more. Choose "
                     "again."))
             printer = saved["printer"]
         models = list(self._uploaded_files())
         model = field("model_path").strip().strip('"')
         if not model and not models:
-            return self._redirect("/start", msg=(
+            return self._to_start(typed, msg=(
                 "Choose a model file first, or type its full path."))
         if model:
             model_path = Path(model)
             if not model_path.is_file():
-                return self._redirect("/start", msg=(
+                return self._to_start(typed, msg=(
                     f"No file was found at {model}. Check the path - it "
                     "must include the folder and the file name."))
             if model_path.suffix.lower() not in newjob.MODEL_SUFFIXES:
-                return self._redirect("/start", msg=(
+                return self._to_start(typed, msg=(
                     f"{model_path.name} is not a model file "
                     "Orca-Accessible-Wrapper can start from. It takes STL, "
                     "STEP and OBJ files. A 3MF project opens directly from "
                     "the Open a project page instead."))
             models.append(model_path)
         if not printer:
-            return self._redirect("/start", msg=(
+            return self._to_start(typed, msg=(
                 "Choose which printer this job is for first."))
         exe = config.get("slicer_exe")
         if not exe or not Path(exe).is_file():
-            return self._redirect("/start", msg=(
+            return self._to_start(typed, msg=(
                 "The slicer program was not found at the configured "
                 "path. Check it on the Settings page."))
 
@@ -1154,7 +1208,10 @@ class Handler(BaseHTTPRequestHandler):
         projects_dir.mkdir(parents=True, exist_ok=True)
         if self._build_running():
             return self._redirect("/building", msg=self._build_running())
-        target = newjob.unique_target(projects_dir, models[0])
+        try:
+            target = newjob.project_target(projects_dir, typed["name"])
+        except newjob.NameProblem as e:
+            return self._to_start(typed, name_problem=str(e))
         more = len(models) - 1
         name = models[0].name + (
             f" and {more} more file{'s' if more > 1 else ''}" if more else "")
@@ -1170,13 +1227,13 @@ class Handler(BaseHTTPRequestHandler):
                 if upload is not None:
                     upload.discard()
 
-        diagnostics.log(f"New job from {name} started for "
+        diagnostics.log(f"New job {target.name} from {name} started for "
                         f"{printer} (settings from {source})")
         config["last_printer"] = printer
         config_store.save(config)
         job = build_job.BuildJob(build, target, name)
         self._upload = None     # the build deletes the files when it ends
-        job.source = source
+        job.source, job.typed = source, typed
         state["build_job"] = job
         return self._redirect("/building")
 
@@ -1197,13 +1254,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_html(webui.render_building(job,
                                                          msg=self._msg()))
         if job.status == "cancelled":
-            return self._redirect("/start", msg=(
-                f"Building the project from {job.model_name} was "
+            return self._to_start(job.typed, msg=(
+                f"Building the project {job.name} was "
                 "cancelled. Nothing was kept."))
         if job.status == "failed":
-            diagnostics.log(f"New job from {job.model_name} failed: "
+            diagnostics.log(f"New job {job.target.name} failed: "
                             f"{job.error}")
-            return self._redirect("/start", msg=f"Problem: {job.error}")
+            return self._to_start(job.typed, msg=f"Problem: {job.error}")
         diagnostics.log(f"New job: created {job.target.name} from "
                         f"{job.model_name} (settings from {job.source}) in "
                         f"{job.elapsed()} s")
