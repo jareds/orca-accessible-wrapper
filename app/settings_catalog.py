@@ -634,10 +634,211 @@ def control_for(key, value):
     return "text", None
 
 
+# ------------------------------------------ OrcaSlicer's own explanations
+
+# {setting: {"name", "help", "unit"}}, or {"overrides": setting} for a
+# filament setting that replaces a printer setting. Read from OrcaSlicer's
+# source code by scripts/read_orca_texts.py.
+ORCA_TEXTS = json.loads(
+    Path(__file__).with_name("orca_texts.json")
+    .read_text(encoding="utf-8"))["texts"]
+
+# Many of OrcaSlicer's names rely on the heading they stand under: "Outer
+# wall" is a speed, a jerk and a line width. The end of the key says which.
+_NAME_ENDINGS = (("_speed", "speed"), ("_acceleration", "acceleration"),
+                 ("_jerk", "jerk"), ("_line_width", "line width"))
+
+# Names of our own where that is not enough, or OrcaSlicer has none.
+_NAMES = {
+    "accel_to_decel_factor": "Acceleration to deceleration factor",
+    "activate_air_filtration_during_print": "Air filtration during print",
+    "activate_air_filtration_on_completion": "Air filtration after print",
+    "additional_cooling_fan_speed": "Auxiliary fan speed",
+    "additional_fan_full_speed_layer":
+        "Auxiliary fan at full speed from layer",
+    "bridge_acceleration": "Bridge acceleration",
+    "close_additional_fan_first_x_layers":
+        "Auxiliary fan off for the first layers",
+    "compatible_printers_condition": "Condition for compatible printers",
+    "compatible_prints_condition": "Condition for compatible print profiles",
+    "complete_print_exhaust_fan_speed": "Exhaust fan speed after the print",
+    "cool_plate_temp": "Bed temperature on the cool plate",
+    "cool_plate_temp_initial_layer":
+        "First layer bed temperature on the cool plate",
+    "during_print_exhaust_fan_speed": "Exhaust fan speed during the print",
+    "enforce_support_layers": "Enforced support layers",
+    "eng_plate_temp": "Bed temperature on the engineering plate",
+    "eng_plate_temp_initial_layer":
+        "First layer bed temperature on the engineering plate",
+    "extruder_clearance_radius": "Extruder clearance radius",
+    "extruder_type": "Extruder type",
+    "fan_cooling_layer_time": "Layer time for faster part cooling",
+    "fan_speedup_overhangs": "Fan speed-up only for overhangs",
+    "filament_change_length": "Filament change length",
+    "filament_change_length_nc": "Filament change length, hotend change",
+    "filament_colour": "Filament colour",
+    "filament_cost": "Filament price",
+    "filament_density": "Filament density",
+    "filament_diameter": "Filament diameter",
+    "filament_end_gcode": "Filament end G-code",
+    "filament_flush_temp": "Flush temperature",
+    "filament_flush_temp_fast": "Flush temperature, fast mode",
+    "filament_flush_volumetric_speed": "Flush volumetric speed",
+    "filament_ironing_flow": "Ironing flow, for this filament",
+    "filament_ironing_inset": "Ironing inset, for this filament",
+    "filament_ironing_spacing": "Ironing line spacing, for this filament",
+    "filament_ironing_speed": "Ironing speed, for this filament",
+    "filament_pre_cooling_temperature":
+        "Pre-cooling temperature, extruder change",
+    "filament_pre_cooling_temperature_nc":
+        "Pre-cooling temperature, hotend change",
+    "filament_prime_volume": "Prime volume of the filament",
+    "filament_prime_volume_nc": "Prime volume of the filament, hotend change",
+    "filament_ramming_travel_time": "Ramming travel time, extruder change",
+    "filament_ramming_travel_time_nc": "Ramming travel time, hotend change",
+    "filament_ramming_volumetric_speed":
+        "Ramming volumetric speed, extruder change",
+    "filament_ramming_volumetric_speed_nc":
+        "Ramming volumetric speed, hotend change",
+    "filament_start_gcode": "Filament start G-code",
+    "filament_type": "Filament type",
+    "filament_vendor": "Filament vendor",
+    "first_x_layer_fan_speed": "First layers fan speed",
+    "flush_volumes_vector": "Flush volumes for loading and unloading",
+    "full_fan_speed_layer": "Part cooling fan at full speed from layer",
+    "hot_plate_temp_initial_layer":
+        "First layer bed temperature on the smooth hot plate",
+    "initial_layer_infill_speed": "First layer infill speed",
+    "inner_wall_filament_id": "Filament for inner walls",
+    "input_shaping_damp_x": "Input shaping damping, X axis",
+    "input_shaping_damp_y": "Input shaping damping, Y axis",
+    "input_shaping_freq_x": "Input shaping frequency, X axis",
+    "input_shaping_freq_y": "Input shaping frequency, Y axis",
+    "internal_bridge_speed": "Internal bridge speed",
+    "internal_solid_filament_id": "Filament for internal solid infill",
+    "lightning_prune_angle": "Lightning infill prune angle",
+    "machine_end_gcode": "Printer end G-code",
+    "machine_start_gcode": "Printer start G-code",
+    "max_layer_height": "Maximum layer height",
+    "max_resonance_avoidance_speed": "Resonance avoidance, highest speed",
+    "min_layer_height": "Minimum layer height",
+    "min_resonance_avoidance_speed": "Resonance avoidance, lowest speed",
+    "nozzle_temperature_range_high": "Highest recommended nozzle temperature",
+    "nozzle_temperature_range_low": "Lowest recommended nozzle temperature",
+    "ooze_prevention": "Ooze prevention",
+    "outer_wall_filament_id": "Filament for outer walls",
+    "bottom_surface_filament_id": "Filament for the bottom surface",
+    "overhang_1_4_speed": "Overhang speed, 10% to 25% overhang",
+    "overhang_2_4_speed": "Overhang speed, 25% to 50% overhang",
+    "overhang_3_4_speed": "Overhang speed, 50% to 75% overhang",
+    "overhang_4_4_speed": "Overhang speed, 75% to 100% overhang",
+    "prime_tower_enable_framework": "Prime tower internal ribs",
+    "prime_tower_infill_gap": "Prime tower infill gap",
+    "prime_tower_skip_points": "Prime tower skip points",
+    "print_flow_ratio": "Flow ratio of all printed lines",
+    "retract_lift_enforce": "Z-hop on surfaces",
+    "seam_gap": "Seam gap",
+    "sparse_infill_filament_id": "Filament for sparse infill",
+    "supertack_plate_temp": "Bed temperature on the Cool Plate SuperTack",
+    "supertack_plate_temp_initial_layer":
+        "First layer bed temperature on the Cool Plate SuperTack",
+    "slow_down_min_speed": "Lowest speed when slowing down for cooling",
+    "support_angle": "Support pattern angle",
+    "support_style": "Support style",
+    "textured_cool_plate_temp": "Bed temperature on the textured cool plate",
+    "textured_cool_plate_temp_initial_layer":
+        "First layer bed temperature on the textured cool plate",
+    "textured_plate_temp_initial_layer":
+        "First layer bed temperature on the textured PEI plate",
+    "travel_slope": "Travel angle of Z-hop",
+    "tree_support_auto_brim": "Tree support automatic brim width",
+    "tree_support_branch_angle_organic":
+        "Tree support branch angle, organic trees",
+    "time_cost": "Cost of an hour of printing",
+    "top_surface_filament_id": "Filament for the top surface",
+    "travel_speed_z": "Travel speed up and down",
+    "wipe_tower_filament": "Filament for the prime tower",
+    "wipe_tower_fillet_wall": "Prime tower rounded ribs",
+    "wipe_tower_rib_width": "Prime tower rib width",
+    "wipe_tower_wall_type": "Prime tower wall type",
+    "wiping_volumes_extruders": "Purging volumes for each tool",
+}
+
+# Written in OrcaSlicer's source code, but not shown by it.
+_HELPS = {
+    f"overhang_{i}_4_speed":
+        "Speed for wall lines that hang over by this share of the line "
+        "width. 0 means that the wall speed is used."
+    for i in range(1, 5)}
+
+_UNITS = {
+    "mm/s": "mm per second", "mm/s\u00b2": "mm per second squared",
+    "mm/s or %": "mm per second or percent",
+    "mm/s\u00b2 or %": "mm per second squared or percent",
+    "mm\u00b2": "square mm", "mm\u00b3": "cubic mm",
+    "mm\u00b3/s": "cubic mm per second",
+    "mm\u00b3/s\u00b2": "cubic mm per second squared",
+    "mm or %": "mm or percent", "%": "percent", "\u00b0": "degrees",
+    "\u2103": "degrees C", "\u2206\u2103": "degrees C", "s": "seconds",
+    "g": "grams", "g/cm\u00b3": "grams per cubic cm", "layer": "layers",
+    "N": "newtons", "money/kg": "money per kg", "money/h": "money per hour",
+}
+
+_FILAMENTS_BY_KEY = {e[0]: e for e in FILAMENTS}
+_FLUSH_BY_KEY = {e[0]: e for e in FLUSH_TOGGLES}
+
+
+def _own_text(key):
+    """Our (label, help, unit) for a setting, or None."""
+    entry = (_CURATED_BY_KEY.get(key) or _FILAMENTS_BY_KEY.get(key)
+             or _FLUSH_BY_KEY.get(key))
+    if not entry:
+        return None
+    return entry[1], entry[2], entry[3] if len(entry) > 3 else None
+
+
 def label_for(key):
-    """Plain-language label if curated, else the raw key itself."""
-    entry = curated_entry(key)
-    return entry[1] if entry else key
+    """Our plain-language label, else OrcaSlicer's name, else the key."""
+    own = _own_text(key)
+    if own:
+        return own[0]
+    if key in _NAMES:
+        return _NAMES[key]
+    texts = ORCA_TEXTS.get(key, {})
+    if "overrides" in texts:
+        return label_for(texts["overrides"]) + ", for this filament"
+    name = texts.get("name")
+    if not name:
+        return key
+    for ending, word in _NAME_ENDINGS:
+        if key.endswith(ending) and word not in name.lower():
+            return f"{name} {word}"
+    return name
+
+
+def help_for(key):
+    """What the setting does, in our words or OrcaSlicer's, or ""."""
+    own = _own_text(key)
+    if own:
+        return own[1]
+    texts = ORCA_TEXTS.get(key, {})
+    if "overrides" in texts:
+        return ('Replaces the printer\'s setting for this filament. The '
+                'value "nil" means that the printer\'s setting is used.\n\n'
+                + help_for(texts["overrides"])).strip()
+    return texts.get("help") or _HELPS.get(key, "")
+
+
+def unit_for(key):
+    """The unit in words, or ""."""
+    own = _own_text(key)
+    if own:
+        return own[2] or ""
+    texts = ORCA_TEXTS.get(key, {})
+    if "overrides" in texts:
+        return unit_for(texts["overrides"])
+    unit = texts.get("unit", "")
+    return _UNITS.get(unit, unit)
 
 
 # ------------------------------------------------- which tab a setting is on

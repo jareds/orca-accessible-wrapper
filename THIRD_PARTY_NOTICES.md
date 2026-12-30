@@ -2,8 +2,8 @@
 
 Orca-Accessible-Wrapper is licensed under the GNU General Public License, version
 3 (see `LICENSE`). Orca-Accessible-Wrapper itself is stdlib-only Python plus its
-own HTML, CSS and JavaScript. One third-party library ships in the
-source tree, and the installed program bundles a few more (listed
+own HTML, CSS and JavaScript. One third-party library and
+the texts of OrcaSlicer's settings ship in the source tree, and the installed program bundles a few more (listed
 under "The installed program" below); all are under licences
 compatible with GPL-3.0.
 
@@ -39,6 +39,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## OrcaSlicer's names and explanations of the settings
+
+- Files: `app/orca_*.json`, read from the source code of OrcaSlicer 2.5.4
+  by the `scripts/read_orca_*.py` programs. They hold OrcaSlicer's names,
+  explanations and units of its settings.
+- Licence: GNU Affero General Public License, version 3. Copyright the
+  OrcaSlicer authors and the authors of the slicers it is based on. The
+  full text is in `app/orca_texts.LICENSE.txt`. Section 13 of that licence
+  and of the GPL allow the two to be combined.
+- Source: https://github.com/OrcaSlicer/OrcaSlicer
 
 ## The installed program
 

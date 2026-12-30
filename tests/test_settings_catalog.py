@@ -76,6 +76,8 @@ class TypingTests(unittest.TestCase):
     def test_label_for_falls_back_to_the_raw_key(self):
         self.assertEqual(sc.label_for("wall_loops"), "Wall count")
         self.assertEqual(sc.label_for("mystery_key"), "mystery_key")
+        self.assertEqual(sc.help_for("mystery_key"), "")
+        self.assertEqual(sc.unit_for("mystery_key"), "")
 
 
 class TabTopicTests(unittest.TestCase):

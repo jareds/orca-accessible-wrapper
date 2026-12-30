@@ -830,6 +830,28 @@ def _editor_page(session, active_tab, inner, msg=None, wide=False,
                 scripts=scripts)
 
 
+# A longer explanation is not read out with its field: it stands above the
+# field, or on the setting's own page.
+SHORT_HELP = 300
+
+
+def _paragraphs(text):
+    return "".join(
+        "<p>" + "<br>".join(esc(line.strip()) for line in part.split("\n"))
+        + "</p>" for part in text.split("\n\n") if part.strip())
+
+
+def _first_sentences(text):
+    """The beginning of a long text, up to the end of a sentence."""
+    text = " ".join(text.split())
+    if len(text) <= SHORT_HELP:
+        return text
+    end = max(text.rfind(mark, 0, SHORT_HELP) for mark in (". ", ": ", "; "))
+    if end > 0:
+        return text[:end].rstrip(".:;") + "."
+    return text[:text.rfind(" ", 0, SHORT_HELP)] + " ..."
+
+
 def _control_html(key, value, control, options, field_name=None,
                   described_by=None):
     """One accessible form control for a setting's current value."""
@@ -1966,11 +1988,15 @@ def render_object_page(session, objectid, q="", msg=None):
 
     def row(key, value, note=""):
         control, options = session.catalog.control_for(key, value)
-        entry = session.catalog.curated_entry(key)
-        help_text = entry[2] if entry else ""
-        unit = entry[3] if entry else None
-        bits = [help_text or "", f"Unit: {unit}." if unit else "", note]
+        help_text = session.catalog.help_for(key)
+        unit = session.catalog.unit_for(key)
+        shown_help = _first_sentences(help_text)
+        bits = [shown_help, f"Unit: {unit}." if unit else "", note]
         hint = " ".join(b for b in bits if b)
+        # The rest of a long explanation is on the setting's own page.
+        more = ("" if shown_help == " ".join(help_text.split()) else
+                f'<p class="hint"><a href="/project/setting/{esc(key)}">All '
+                f"about {esc(session.catalog.label_for(key))}</a></p>")
         hint_id = f"h-obj-{key}"
         hint_html = (f'<p class="hint" id="{hint_id}">{esc(hint)}</p>'
                      if hint else "")
@@ -1984,7 +2010,7 @@ def render_object_page(session, objectid, q="", msg=None):
   {input_html}
   <input type="hidden" name="base__obj__{esc(key)}"
          value="{esc(str(value))}">
-  {hint_html}
+  {hint_html}{more}
 </div>"""
 
     def companion_note(key):
@@ -2404,6 +2430,14 @@ def render_setting_page(session, key, msg=None):
     control, options = session.catalog.control_for(key, value)
     label = session.catalog.label_for(key)
     title = f"{label} ({key})" if label != key else key
+    help_text = session.catalog.help_for(key)
+    unit = session.catalog.unit_for(key)
+    about = _paragraphs(help_text) + (f"<p>Unit: {esc(unit)}.</p>"
+                                      if unit else "")
+    if about:
+        about = f'<div id="about">{about}</div>'
+    described_by = ("about" if about and len(help_text) <= SHORT_HELP
+                    else None)
 
     if isinstance(value, list):
         # Give each slot the most meaningful name we can: per-filament
@@ -2437,12 +2471,13 @@ def render_setting_page(session, key, msg=None):
         fields = f"""
 <div class="setting-row">
   <label for="f-{esc(key)}">New value</label>
-  {_control_html(key, value, control, options)}
+  {_control_html(key, value, control, options, described_by=described_by)}
 </div>"""
         list_note = ""
 
     body = f"""
 <h1>Setting: {esc(title)}</h1>
+{about}
 {list_note}
 <form method="post" action="/project/setting/{esc(key)}">
   {fields}
