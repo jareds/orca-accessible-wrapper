@@ -19,6 +19,8 @@ Everything is stdlib-only, like the rest of Orca-Accessible-Wrapper.
 
 import http.client
 import json
+import secrets
+import socket
 import ssl
 import urllib.error
 import urllib.parse
@@ -28,6 +30,7 @@ import diagnostics
 from errors import ProjectError
 
 TIMEOUT = 10  # seconds without any answer
+SEND_TIMEOUT = 120  # Bambuddy reads a new file before it answers
 MAX_ANSWER = 4 * 1024 * 1024
 
 # What the key must be allowed to do, by the names on Bambuddy's own page.
@@ -40,11 +43,19 @@ class BambuddyError(ProjectError):
     """Bambuddy could not be used; the text says why in plain words."""
 
 
+class Refused(BambuddyError):
+    """Bambuddy answered with an error, so it did not do what was asked."""
+
+
+class NotReached(BambuddyError):
+    """The request never got to Bambuddy."""
+
+
 class AddressProblem(BambuddyError):
     """What was typed is not an address."""
 
 
-class KeyProblem(BambuddyError):
+class KeyProblem(Refused):
     """The API key is missing, unusable or refused."""
 
 
@@ -103,30 +114,50 @@ _opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}), _NoRedirects)
 
 
-def _get(address, path, key=""):
-    """The JSON that Bambuddy answers. Raises BambuddyError."""
-    request = urllib.request.Request(address + path)
+def _call(address, path, key="", permission=PERMISSIONS[0], data=None,
+          headers=None, timeout=None):
+    """The JSON that Bambuddy answers; with data it is a POST.
+
+    Raises BambuddyError. Refused and NotReached mean that nothing was
+    done; after any other, nobody can know whether it was."""
+    request = urllib.request.Request(address + path, data=data,
+                                     headers=headers or {})
     if key:
         request.add_header("X-API-Key", key)
     try:
-        with _opener.open(request, timeout=TIMEOUT) as answer:
+        with _opener.open(request, timeout=timeout or TIMEOUT) as answer:
             data = answer.read(MAX_ANSWER + 1)
         if len(data) > MAX_ANSWER:
             raise ValueError("too long")
         return json.loads(data)
     except urllib.error.HTTPError as e:
-        e.close()
+        with e:
+            said = _detail(e)
         _log(path, f"code {e.code}")
-        raise _refusal(e.code) from None
+        raise _refusal(e.code, permission, said) from None
     except (OSError, http.client.HTTPException) as e:
         reason = getattr(e, "reason", None)
         cause = reason if isinstance(reason, Exception) else e
         # Only the kind of problem: its text may name the user's server.
         _log(path, type(cause).__name__)
-        raise BambuddyError(_no_answer(cause)) from None
+        # Refused connections and names that lead nowhere: certainly not
+        # sent. A connection that broke or went quiet: nobody knows.
+        kind = NotReached if isinstance(cause, (
+            ConnectionRefusedError, socket.gaierror,
+            ssl.SSLError)) else BambuddyError
+        raise kind(_no_answer(cause)) from None
     except ValueError:
         _log(path, "not JSON")
         raise _not_bambuddy() from None
+
+
+def _detail(error):
+    """The reason in Bambuddy's own words, or ""."""
+    try:
+        said = json.loads(error.read(10_000)).get("detail")
+    except (OSError, http.client.HTTPException, ValueError, AttributeError):
+        return ""
+    return " ".join(said.split())[:300] if isinstance(said, str) else ""
 
 
 def _log(path, problem):
@@ -141,22 +172,27 @@ def _not_bambuddy():
         "own port is 8000 unless it was changed.")
 
 
-def _refusal(code):
+def _refusal(code, permission, said):
     if code == 401:
         return KeyProblem(
             "Bambuddy did not accept the API key. It may be mistyped, "
             "switched off or expired.")
     if code == 403:
         return KeyProblem(
-            "Bambuddy knows the API key but does not let it see the "
-            f"printers. In Bambuddy, allow the key {PERMISSIONS[0]}, or "
-            "create a new key that has it.")
+            "Bambuddy knows the API key but does not let it do this. In "
+            f"Bambuddy, allow the key {permission}, or create a new key "
+            "that has it.")
     if 300 <= code < 400:
-        return BambuddyError(
+        return Refused(
             "That address leads on to another one. Open Bambuddy in your "
             "browser and enter the address that the browser then shows.")
     if code == 404:
-        return _not_bambuddy()
+        return Refused(f"Bambuddy says: {said}" if said and
+                       said != "Not Found" else str(_not_bambuddy()))
+    if 400 <= code < 500:
+        return Refused(f"Bambuddy refused it: {said}" if said else
+                       f"Bambuddy refused it with error {code}.")
+    # An error of its own can come after the work was done.
     return BambuddyError(
         f"Bambuddy has a problem and answered with error {code}. Try again "
         "later.")
@@ -184,25 +220,21 @@ def test(address, key):
     Changes nothing in Bambuddy. The first question goes without the key,
     so that a wrong address never gets to see it.
     """
-    about = _get(address, "/api/v1/updates/version")
+    about = _call(address, "/api/v1/updates/version")
     if not (isinstance(about, dict) and "repo" in about
             and isinstance(about.get("version"), str)):
         raise _not_bambuddy()
     answered = f"Bambuddy {about['version']} answered."
-    sign_in = _get(address, "/api/v1/auth/status")
+    sign_in = _call(address, "/api/v1/auth/status")
     if not isinstance(sign_in, dict):
         raise _not_bambuddy()
     needs_key = sign_in.get("auth_enabled") is not False
     if needs_key and not key:
         raise KeyProblem(f"{answered} It needs an API key.")
     try:
-        printers = _get(address, "/api/v1/printers/", key)
+        names = [p["name"] for p in printers(address, key)]
     except BambuddyError as e:
         raise type(e)(f"{answered} {e}") from None
-    if not isinstance(printers, list):
-        raise _not_bambuddy()
-    names = [str(p["name"]) for p in printers
-             if isinstance(p, dict) and p.get("name")]
     said = [answered]
     if needs_key:
         said.append("It accepted the API key.")
@@ -219,3 +251,69 @@ def test(address, key):
         said.append("This test cannot tell whether the key also has "
                     f"{PERMISSIONS[1]} and {PERMISSIONS[2]}.")
     return " ".join(said)
+
+
+def printers(address, key):
+    """Bambuddy's printers: [{id, name, model, nozzle_count}]."""
+    found = _call(address, "/api/v1/printers/", key)
+    if not isinstance(found, list):
+        raise _not_bambuddy()
+    # Only what is needed: without sign-in the access codes are here too.
+    return [{"id": p["id"], "name": str(p["name"]),
+             "model": str(p.get("model") or ""),
+             "nozzle_count": p.get("nozzle_count") or 1}
+            for p in found if isinstance(p, dict)
+            and isinstance(p.get("id"), int) and p.get("name")]
+
+
+def status(address, key, printer_id):
+    """What the printer is doing and what is loaded in it."""
+    found = _call(address, f"/api/v1/printers/{printer_id}/status", key)
+    if not isinstance(found, dict):
+        raise _not_bambuddy()
+    return found
+
+
+def upload(address, key, path, name):
+    """Put a sliced file into Bambuddy's library; returns its id there.
+    name: from send_print.upload_name, so no quotation mark is in it."""
+    mark = "----" + secrets.token_hex(16)
+    before = (f"--{mark}\r\nContent-Disposition: form-data; name=\"file\"; "
+              f'filename="{name}"\r\n'
+              "Content-Type: application/octet-stream\r\n\r\n"
+              ).encode("utf-8")
+    after = f"\r\n--{mark}--\r\n".encode("ascii")
+
+    def body():
+        # Hundreds of megabytes are possible, so never all in memory.
+        yield before
+        while chunk := source.read(1024 * 1024):
+            yield chunk
+        yield after
+
+    with open(path, "rb") as source:
+        size = source.seek(0, 2)
+        source.seek(0)
+        answer = _call(
+            address, "/api/v1/library/files", key, PERMISSIONS[1], body(),
+            {"Content-Type": f"multipart/form-data; boundary={mark}",
+             "Content-Length": str(len(before) + size + len(after))},
+            SEND_TIMEOUT)
+    if not isinstance(answer, dict) or not isinstance(answer.get("id"), int):
+        raise _not_bambuddy()
+    return answer["id"]
+
+
+def queue(address, key, file_id, printer_id, plate, mapping, use_ams, wait):
+    """Queue a file of the library. wait: until someone starts it.
+    Returns True when it waits for that."""
+    answer = _call(
+        address, "/api/v1/queue/", key, PERMISSIONS[2],
+        json.dumps({"library_file_id": file_id, "printer_id": printer_id,
+                    "plate_id": plate, "ams_mapping": mapping,
+                    "use_ams": use_ams, "manual_start": wait}).encode(),
+        {"Content-Type": "application/json"}, SEND_TIMEOUT)
+    if not isinstance(answer, dict) or not isinstance(answer.get("id"), int):
+        raise _not_bambuddy()
+    # Bambuddy can be set to let nothing start by itself.
+    return bool(answer.get("manual_start"))

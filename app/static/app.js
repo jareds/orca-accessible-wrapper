@@ -125,6 +125,23 @@
     setTimeout(function () { status.textContent = text; }, 250);
   }
 
+  /* ------------------------------------------- slow forms */
+
+  // A form that takes a while says so, and a second press meanwhile does
+  // nothing (the server would not carry it out twice either).
+  Array.prototype.forEach.call(
+    document.querySelectorAll("form[data-busy]"),
+    function (form) {
+      var busy = false;
+      form.addEventListener("submit", function (e) {
+        if (busy) e.preventDefault();
+        busy = true;
+        if (status) status.textContent = form.getAttribute("data-busy");
+      });
+      // Back to this page from the browser's memory: it works again.
+      window.addEventListener("pageshow", function () { busy = false; });
+    });
+
   /* ------------------------------------------- Browse buttons */
 
   // Each path field's Browse button opens Windows' own Open dialog
