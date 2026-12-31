@@ -25,6 +25,7 @@ import geometry
 import layer_events
 import orca_engine
 import orca_program
+import send_print
 import settings_catalog
 from version import BUILD, VERSION
 import step_mesh
@@ -284,8 +285,8 @@ def render_bambuddy(address, saved, has_key, address_problem="",
     body = f"""
 <h1>Connection to Bambuddy</h1>
 <p>Bambuddy is a separate program that runs your printers. If you use it,
-enter its address here. This version can only test the connection; sending
-prints to Bambuddy comes later.</p>
+enter its address here. The page with the result of slicing then has a
+button that sends the print to Bambuddy.</p>
 <p>This program contacts Bambuddy only when you press a button for it.</p>
 <form method="post" action="/bambuddy">
 <div class="setting-row">
@@ -631,8 +632,9 @@ untouched.</p>
 a failed verification restores the original byte for byte.</li>
 <li>If the file changes on disk behind Orca-Accessible-Wrapper's back (the slicer
 saved it), saving pauses and a reload button appears.</li>
-<li>Orca-Accessible-Wrapper sends nothing anywhere: it contacts no website
-and no printer.</li>
+<li>Orca-Accessible-Wrapper contacts no website and no printer. If you use
+Bambuddy and enter its address under Settings, it contacts that address, and
+only when you press a button for it.</li>
 </ul>
 
 <h2 id="tour-trouble">When something seems off</h2>
@@ -3021,7 +3023,7 @@ def _engine_warnings_html(warnings):
 <ul class="warnings">{items}</ul>"""
 
 
-def render_slice_report(session, job, msg=None, plates=()):
+def render_slice_report(session, job, msg=None, plates=(), can_send=False):
     """The slice report - the headline feature no other slicer has.
 
     Success: print time, filament use and cost, per-feature breakdown,
@@ -3030,6 +3032,7 @@ def render_slice_report(session, job, msg=None, plates=()):
     the project file is untouched.
 
     plates: the plate numbers the printable file has G-code for.
+    can_send: whether Bambuddy is set up, so that it can be sent there.
     """
     back = """
 <p><a class="button" href="/project/slice">Back to the Slice page</a>
@@ -3146,6 +3149,12 @@ page</a>.</p>
 <p class="hint">The .gcode.3mf file is the same print packed together
 with its preview pictures and filament details. Bambu Lab printers and
 their software use this kind of file.</p>""")
+        if can_send:
+            links = "".join(
+                f'<p><a class="button primary" id="send-{esc(p)}" '
+                f'href="/project/bambuddy?plate={esc(p)}">Send'
+                + (f" plate {esc(p)}" if len(plates) > 1 else "")
+                + " to Bambuddy</a></p>" for p in plates) + links
     body = f"""
 <h1>Sliced and ready to print</h1>
 <p>{esc(session.path.name)} sliced without errors, in
@@ -3172,6 +3181,134 @@ sliced folder; the newest {orca_engine.KEEP_RUNS} are kept.</p>
 {back}"""
     return page("Sliced and ready to print", body, msg=msg,
                 project=session.path.name)
+
+
+def render_send_problem(session, problem, again="", slice_again=False):
+    """Why nothing can be sent to Bambuddy now, and what to do."""
+    ways = ""
+    if again:
+        ways += (f'<a class="button primary" id="check-again" '
+                 f'href="{esc(again)}">Check again</a>\n')
+    if slice_again:
+        ways += ('<a class="button primary" href="/project/slice">Go to the '
+                 "Slice page</a>\n")
+    body = f"""
+<h1>This cannot be sent to Bambuddy now</h1>
+<p>{esc(problem)}</p>
+<p>Nothing was sent.</p>
+<p>{ways}<a class="button" href="/project/slice-report">Back to the slice
+report</a></p>
+<p><a href="/bambuddy">Bambuddy's address and API key</a></p>"""
+    return page("This cannot be sent to Bambuddy now", body,
+                project=session.path.name)
+
+
+def render_send_printers(session, plate, printers, msg=None):
+    """Which one, when Bambuddy has several printers of the right model."""
+    radios = "".join(
+        '<label class="radio-row"><input type="radio" name="printer" '
+        f'value="{p["id"]}" required> {esc(p["name"])}</label>'
+        for p in printers)
+    body = f"""
+<h1>Send to Bambuddy</h1>
+<form method="get" action="/project/bambuddy">
+<input type="hidden" name="plate" value="{esc(plate)}">
+<fieldset>
+  <legend>Which printer is this print for?</legend>
+  {radios}
+</fieldset>
+<p><button class="primary" id="btn-send-printer">Continue</button></p>
+</form>
+<p><a href="/project/slice-report">Back to the slice report</a></p>"""
+    return page("Send to Bambuddy", body, msg=msg, project=session.path.name)
+
+
+def render_send(session, token, send, chosen, missing=(), msg=None):
+    """What will be sent, where each filament comes from, and the two
+    buttons. send: see server._get_send. chosen: {filament: place id};
+    missing: the filaments that still need a choice."""
+    plate, printer, status = send["plate"], send["printer"], send["status"]
+    notes = []
+    nozzle = send_print.other_nozzle(plate, status)
+    if nozzle:
+        notes.append(f"The printer reports a {nozzle} mm nozzle, but the "
+                     f"file is for {plate['nozzle']} mm.")
+    if status.get("state") in ("RUNNING", "PAUSE", "PREPARE", "SLICING"):
+        notes.append("The printer is busy with another print now.")
+    if status.get("awaiting_plate_clear"):
+        notes.append("Bambuddy is waiting for you to confirm that the plate "
+                     "has been cleared.")
+    count = len(send["job"].report["warnings"])
+    if count:
+        notes.append(f"OrcaSlicer gave {count} "
+                     f"warning{'s' if count != 1 else ''} for this file. "
+                     "The slice report has the text.")
+    if session.pending:
+        notes.append("You have changes that are not saved. They are not in "
+                     "this file.")
+    notes_html = ('<h2>Please note</h2>\n<ul class="warnings">' + "".join(
+        f"<li>{esc(n)}</li>" for n in notes) + "</ul>") if notes else ""
+
+    rows = []
+    for f in plate["filaments"]:
+        n = f["slot"]
+        picked = chosen.get(n)
+        options = [] if picked is not None else [
+            '<option value="">Choose where it comes from</option>']
+        for place in send["places"]:
+            differs = send_print.compare(f, place)
+            text = (f"{place['label']}: {place['holds']}"
+                    + (f" ({differs})" if differs else ""))
+            selected = " selected" if place["id"] == picked else ""
+            options.append(f'<option value="{place["id"]}"{selected}>'
+                           f"{esc(text)}</option>")
+        wants = send_print.spool_words(f["material"], f["colour"])
+        problem = ("Choose where this filament comes from."
+                   if n in missing else "")
+        wrong = ((' aria-invalid="true"'
+                  + (" autofocus" if n == missing[0] else ""))
+                 if problem else "")
+        rows.append(f"""
+<div class="setting-row">
+  <label for="filament-{n}">Filament {n} comes from</label>
+  <p class="error" id="problem-{n}">{esc(problem)}</p>
+  <p class="hint" id="note-{n}">The file wants {esc(wants or "a filament")}
+  here{esc(f", {f['name']}" if f["name"] else "")}, {f["grams"]:.1f} g.</p>
+  <select id="filament-{n}" name="filament-{n}" required
+   aria-describedby="problem-{n} note-{n}"{wrong}>{"".join(options)}</select>
+</div>""")
+    bed = (f"\n  <li>Build plate: {esc(plate['bed'])}</li>"
+           if plate["bed"] else "")
+    body = f"""
+<h1>Send to Bambuddy</h1>
+<p>Nothing has been sent yet. Check this first.</p>
+<ul class="summary">
+  <li>File: {esc(send["name"])}</li>
+  <li>Printer: {esc(printer["name"])}, {esc(printer["model"])}</li>
+  <li>Plate: {esc(str(plate["shown"]))}</li>{bed}
+  <li>Print time: {orca_engine.friendly_duration(plate["time_s"])}</li>
+  <li>Filament: {plate["grams"]:.1f} g</li>
+</ul>
+{notes_html}
+<form method="post" action="/project/bambuddy"
+ data-busy="Sending to Bambuddy. This can take a minute.">
+<input type="hidden" name="token" value="{esc(token)}">
+<h2>Where the filament comes from</h2>
+<p>Each list says what Bambuddy reports as loaded. A slot of the right
+material is chosen already if there is one. You can choose any other.</p>
+{"".join(rows)}
+<p><a href="{esc(send["again"])}">Ask Bambuddy again what is loaded</a></p>
+<h2>Send</h2>
+<p id="send-note">Send and print can start the printer at once, so its plate
+must be empty. Send and wait in the queue starts nothing until you start it
+in Bambuddy.</p>
+<p><button class="primary" id="btn-send-wait" name="action" value="wait"
+ aria-describedby="send-note">Send and wait in the queue</button>
+<button id="btn-send-print" name="action" value="print"
+ aria-describedby="send-note">Send and print</button></p>
+</form>
+<p><a href="/project/slice-report">Back to the slice report</a></p>"""
+    return page("Send to Bambuddy", body, msg=msg, project=session.path.name)
 
 
 def _minutes_words(minutes):

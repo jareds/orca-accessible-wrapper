@@ -81,6 +81,7 @@ class SliceJob:
         self.engine_plate = (self.plate if engine_plate is None
                              else int(engine_plate))
         self._temporary_input = engine_input is not None
+        self._project_state = self._stat_project()
         self.status = "running"
         self.report = None
         self._on_finish = on_finish
@@ -101,6 +102,18 @@ class SliceJob:
         self._thread.start()
 
     # ------------------------------------------------------------ queries
+
+    def _stat_project(self):
+        try:
+            st = self.project_path.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+
+    def project_changed(self):
+        """True when the project was written after this slice began."""
+        now = self._stat_project()
+        return now is None or now != self._project_state
 
     def elapsed(self):
         """Whole seconds since the job started (frozen once it ends)."""

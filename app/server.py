@@ -41,6 +41,8 @@ Routes:
   GET  /project/slice-report   the plain-language slice report
   GET  /project/gcode       download one plate's G-code (?plate=N)
   GET  /project/sliced-file download the file the engine wrote
+  GET/POST /project/bambuddy   what would be sent to Bambuddy, and into
+                            which AMS slots; the POST sends it
   POST /project/close       close the project
   GET  /static/<file>       stylesheet and the one script
 """
@@ -48,6 +50,7 @@ Routes:
 import datetime
 import ipaddress
 import json
+import secrets
 import shutil
 import tempfile
 import threading
@@ -69,6 +72,7 @@ import orca_program
 import preflight
 import preview
 import saved_settings
+import send_print
 import settings_catalog
 import slicer_project
 import toolpath
@@ -101,6 +105,7 @@ state = {
     "lock": threading.Lock(), # serialises project mutations
     "slice_job": None,
     "build_job": None,        # the running/latest new-job BuildJob
+    "sends": {},              # the newest pages for sending, see _get_send
     "preview": preview.PreviewCache(),        # the running/latest engine SliceJob
 }
 
@@ -550,8 +555,10 @@ class Handler(BaseHTTPRequestHandler):
             if job.status == "running":
                 return self._redirect("/project/slicing")
             return self._send_html(webui.render_slice_report(
-                session, job, msg=msg,
-                plates=self._sliced_plates(job)))
+                session, job, msg=msg, plates=self._sliced_plates(job),
+                can_send=bool(bambuddy.settings(config)[0])))
+        if tab == "bambuddy":
+            return self._get_send(session, config, msg)
         if tab in ("gcode", "sliced-file"):
             return self._send_sliced(session, whole=tab == "sliced-file")
         self._redirect("/project/quality")
@@ -568,6 +575,9 @@ class Handler(BaseHTTPRequestHandler):
             # the lock every other action needs.
             if self._path_parts() == ["browse"]:
                 return self._post_browse()
+            # Sending a big file takes a while; Send has its own lock.
+            if self._path_parts() == ["project", "bambuddy"]:
+                return self._post_send()
             # Receiving files can take minutes, so that is done before
             # the lock too.
             if uploads.is_upload(self.headers.get("Content-Type")):
@@ -2187,6 +2197,180 @@ class Handler(BaseHTTPRequestHandler):
             with z.open(member) as source:
                 return self._send_download(source, member.file_size,
                                            stem + ".gcode")
+
+    # ------------------------------------------ sending to Bambuddy
+
+    @staticmethod
+    def _why_not_send(session, job):
+        """Why the sliced file must not be printed, or ""."""
+        if job is None or job.status != "done" or not job.output_file():
+            return "There is no sliced file yet. Slice the project first."
+        if job.project_path != session.path or job.project_changed():
+            return ("The project was saved after it was sliced, so the "
+                    "sliced file is out of date. Slice it again, then send "
+                    "it.")
+        return ""
+
+    def _get_send(self, session, config, msg):
+        """Everything about the print before it is sent. What the page
+        says is kept under a one-time number that its form sends back."""
+        address, key = bambuddy.settings(config)
+        if not address:
+            return self._redirect("/bambuddy", msg=(
+                "Enter Bambuddy's address first."))
+        job = state["slice_job"]
+        problem = self._why_not_send(session, job)
+        if problem:
+            return self._send_html(webui.render_send_problem(
+                session, problem, slice_again=True))
+        plates = self._sliced_plates(job)
+        number = self._query().get("plate", plates[:1])[0] if plates else ""
+        if number not in plates:
+            return self._redirect("/project/slice-report", msg=(
+                "The sliced file holds no G-code for that plate."))
+        plate = send_print.read_plate(job.output_file(), number)
+        # A plate sliced alone is plate 1 of its file.
+        plate["shown"] = job.plate or plate["plate"]
+        again = f"/project/bambuddy?plate={number}"
+        wanted = self._query().get("printer", [""])[0]
+        try:
+            printers = bambuddy.printers(address, key)
+            fitting = send_print.fitting_printers(printers, plate["model"])
+            if not fitting:
+                return self._send_html(webui.render_send_problem(
+                    session, self._no_such_printer(plate, printers),
+                    slice_again=True))
+            chosen = [p for p in fitting if str(p["id"]) == wanted]
+            if not chosen and len(fitting) > 1:
+                return self._send_html(webui.render_send_printers(
+                    session, number, fitting, msg=msg))
+            printer = (chosen or fitting)[0]
+            again += f"&printer={printer['id']}"
+            status = bambuddy.status(address, key, printer["id"])
+        except bambuddy.BambuddyError as e:
+            return self._send_html(webui.render_send_problem(
+                session, str(e), again=again))
+        problem = ""
+        if printer["nozzle_count"] > 1:
+            problem = ("Printers with two nozzles cannot be used from here "
+                       "yet. Download the .gcode.3mf file and add it in "
+                       "Bambuddy.")
+        elif not status.get("connected"):
+            problem = (f"Bambuddy has no connection to {printer['name']}, so "
+                       "it cannot say what is loaded. Switch the printer on "
+                       "and check again.")
+        if problem:
+            return self._send_html(webui.render_send_problem(
+                session, problem, again=again))
+        places = send_print.slots(status)
+        name = send_print.upload_name(
+            send_print.file_stem(session.path, job.plate))
+        token = secrets.token_urlsafe(16)
+        send = {"lock": threading.Lock(), "outcome": None, "job": job,
+                "plate": plate, "printer": printer, "places": places,
+                "status": status, "name": name, "again": again}
+        sends = state["sends"]
+        sends[token] = send
+        for old in list(sends)[:-10]:
+            sends.pop(old, None)
+        return self._send_html(webui.render_send(
+            session, token, send,
+            send_print.suggest(plate["filaments"], places), msg=msg))
+
+    @staticmethod
+    def _no_such_printer(plate, printers):
+        model = plate["model"] or "an unknown printer"
+        if not printers:
+            return "Bambuddy has no printer that can be used here."
+        listed = ", ".join(
+            p["name"] + (f" ({p['model']})" if p["model"] else
+                         " (no model set in Bambuddy)") for p in printers)
+        return (f"This file was sliced for {model}, and Bambuddy has no such "
+                f"printer. It has: {listed}. Choose the right printer on the "
+                "Printer and presets tab, save and slice again.")
+
+    def _post_send(self):
+        """Send what the page described. The same page sends only once,
+        however often its buttons are pressed."""
+        form = self._form()
+        session = self._need_session()
+        if session is None:
+            return
+        send = state["sends"].get(form.get("token", [""])[0])
+        if send is None:
+            return self._redirect("/project/slice-report", msg=(
+                "Nothing was sent, because that page was out of date. "
+                "Choose Send to Bambuddy again."))
+        with send["lock"]:   # a second press waits for the first
+            if send["outcome"]:
+                return self._redirect("/project/slice-report", msg=(
+                    "Nothing was sent a second time. The first time: "
+                    + send["outcome"]))
+            problem = self._why_not_send(session, send["job"])
+            if state["slice_job"] is not send["job"]:
+                problem = problem or ("The project was sliced again since. "
+                                      "Choose Send to Bambuddy again.")
+            if problem:
+                return self._redirect("/project/slice-report",
+                                      msg=f"Nothing was sent. {problem}")
+            ids = {str(p["id"]): p["id"] for p in send["places"]}
+            chosen, missing = {}, []
+            for f in send["plate"]["filaments"]:
+                answer = form.get(f"filament-{f['slot']}", [""])[0]
+                if answer in ids:
+                    chosen[f["slot"]] = ids[answer]
+                else:
+                    missing.append(f["slot"])
+            if missing:
+                return self._send_html(webui.render_send(
+                    session, form["token"][0], send, chosen, missing=missing,
+                    msg="Nothing was sent. Choose where each filament comes "
+                        "from."))
+            wait = form.get("action", [""])[0] != "print"
+            address, key = bambuddy.settings(config_store.load())
+            if not address:
+                return self._redirect("/bambuddy", msg=(
+                    "Nothing was sent. Enter Bambuddy's address first."))
+            send["outcome"] = self._send_now(address, key, send, chosen, wait)
+        self._redirect("/project/slice-report", msg=send["outcome"])
+
+    @staticmethod
+    def _send_now(address, key, send, chosen, wait):
+        """Upload and queue; what came of it, in words."""
+        name, printer = send["name"], send["printer"]["name"]
+        try:
+            file_id = bambuddy.upload(address, key,
+                                      send["job"].output_file(), name)
+        except (bambuddy.Refused, bambuddy.NotReached) as e:
+            return f"Nothing was sent. {e}"
+        except bambuddy.BambuddyError as e:
+            return (f"The file may not have arrived. {e} Nothing was put in "
+                    "the queue, so nothing will print.")
+        outside = {p["id"] for p in send["places"] if p["external"]}
+        try:
+            waits = bambuddy.queue(
+                address, key, file_id, send["printer"]["id"],
+                send["plate"]["plate"], send_print.ams_mapping(chosen),
+                not set(chosen.values()) <= outside, wait)
+        except (bambuddy.Refused, bambuddy.NotReached) as e:
+            return (f"{name} is in Bambuddy's library, but not in the queue, "
+                    f"so it will not print. {e}")
+        except bambuddy.BambuddyError as e:
+            return (f"{name} is in Bambuddy's library. Whether it is also in "
+                    f"the queue is not known. {e} Look at the queue in "
+                    "Bambuddy before you send it again, or it may print "
+                    "twice.")
+        diagnostics.log(f"Sent {name} to Bambuddy's queue ("
+                        + ("waits to be started" if waits else
+                           "starts when the printer is ready") + ")")
+        done = f"{name} is in Bambuddy's queue for {printer}."
+        if not waits:
+            return (f"{done} Bambuddy starts it when the printer is ready. "
+                    "If it does not start, the queue in Bambuddy says why.")
+        if wait:
+            return f"{done} It waits until you start it in Bambuddy."
+        return (f"{done} It does not start by itself: Bambuddy is set to "
+                "wait until someone starts it there.")
 
     def _send_download(self, source, size, name):
         """A file for the browser to save under the given name."""

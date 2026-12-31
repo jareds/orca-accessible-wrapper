@@ -5,13 +5,14 @@ and low-vision makers, and friendly for everyone.
 
 Orca-Accessible-Wrapper takes a model file to a finished G-code file through
 ordinary pages: every setting is a labelled field and every result is
-given in words. OrcaSlicer does the slicing. Getting the G-code to the
-printer is up to you; this program never talks to printers.
+given in words. OrcaSlicer does the slicing. You download the G-code, or
+send it to [Bambuddy](https://github.com/maziggy/bambuddy) if you use that
+to run your printers. This program never talks to a printer itself.
 
 It is a fork of
 [AccessSlice](https://github.com/Accessible3D-Edis/AccessSlice) by Edis
 Adilovic, developed separately since December 2026. AccessSlice works with
-several slicers and can send prints. This fork does neither.
+several slicers and can send prints to printers. This fork does neither.
 
 **This is an early version.** Installers for Windows are on the
 [releases page](https://github.com/jareds/orca-accessible-wrapper/releases);
@@ -53,7 +54,7 @@ them. Orca-Accessible-Wrapper replaces the screens and keeps the slicer:
   filament profiles.
 - It gives the result in words: print time, filament used and any
   warnings. A preview describes the print layer by layer.
-- It gives you the G-code as a download.
+- It gives you the G-code as a download, or sends it to Bambuddy.
 
 The 3D view of the plate and the picture of the sliced print are there for
 sighted helpers. Every fact in them is also on the page in words.
@@ -152,7 +153,8 @@ You do not need to set anything up in OrcaSlicer first. Your answers can
 be changed later under **Settings** and **Printers**.
 
 If you use Bambuddy, **Settings** also leads to a page for its address and
-API key, with a button that tests the connection.
+API key, with a button that tests the connection. The API key needs Read
+Status, Manage Library and Manage Queue. It was made for Bambuddy 1.3.1.
 
 ## A print job, step by step
 
@@ -192,6 +194,14 @@ API key, with a button that tests the connection.
    as a .gcode.3mf file. Take it to the printer the way you like: a memory
    card, a USB drive or the printer's own software.
 
+   Or **Send to Bambuddy**, if you entered its address under **Settings**.
+   A page first says what will be sent and what is loaded in each AMS slot.
+   It suggests a slot for each filament, and you can choose another. Then
+   **Send and print** starts the print when the printer is ready, and
+   **Send and wait in the queue** leaves the start to you, in Bambuddy. A
+   file for another printer model, or one from before your last save, is
+   not sent.
+
 5. **Before you print**, check that the build plate is empty and that the
    printer and nozzle on the **Printer and presets** tab are yours.
 
@@ -220,14 +230,16 @@ and can be read at any time.
 
 ## Privacy and safety
 
-- **Your models and projects stay on your computer.** The program contacts
+- **Your models and projects stay on your computer**, unless you send a
+  print to Bambuddy. The program contacts
   no website and no printer, checks for no updates and sends no usage
   reports. Setting it up from source does download its parts.
 - **Bambuddy is the one exception, and only if you set it up.**
   [Bambuddy](https://github.com/maziggy/bambuddy) is a separate program
   that runs printers. If you enter its address under **Settings**, this
   program contacts that address, and only when you press a button for it.
-  So far it can test the connection; it does not send prints yet. The API
+  A sliced file is sent only when you press one of the two send buttons,
+  and the sliced file contains the models. The API
   key is stored in this program's settings file, is never shown again and
   is not written to the log. With an address that begins with http, it
   crosses your network unencrypted.
